@@ -8,7 +8,7 @@
 #include <utility>
 
 #if SOUNDCOE_USE_LOGCOE
-#include <logcoe.hpp>
+    #include <logcoe.hpp>
 #endif
 
 namespace soundcoe
@@ -43,7 +43,7 @@ namespace soundcoe
         float z = 0.0f;
 
         vec3() = default;
-        vec3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) {}
+        vec3(float x_, float y_, float z_) : x(x_), y(y_), z(z_) { }
 
         [[nodiscard]] static vec3 zero() { return vec3(); }
         [[nodiscard]] static vec3 up() { return vec3(0.0f, 1.0f, 0.0f); }
@@ -120,14 +120,14 @@ namespace soundcoe
         {
             switch (format)
             {
-            case audio_format::wav:
-                return "WAV";
-            case audio_format::ogg:
-                return "OGG";
-            case audio_format::mp3:
-                return "MP3";
-            case audio_format::unsupported:
-                return "Unsupported";
+                case audio_format::wav:
+                    return "WAV";
+                case audio_format::ogg:
+                    return "OGG";
+                case audio_format::mp3:
+                    return "MP3";
+                case audio_format::unsupported:
+                    return "Unsupported";
             }
             std::unreachable();
         }
@@ -142,10 +142,10 @@ namespace soundcoe
         {
             switch (operation)
             {
-            case audio_decoder_operation::open_file:
-                return "Open File";
-            case audio_decoder_operation::decode_audio:
-                return "Decode Audio";
+                case audio_decoder_operation::open_file:
+                    return "Open File";
+                case audio_decoder_operation::decode_audio:
+                    return "Decode Audio";
             }
             std::unreachable();
         }

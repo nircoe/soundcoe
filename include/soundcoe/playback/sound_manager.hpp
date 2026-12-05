@@ -1,15 +1,15 @@
 #pragma once
 
-#include <soundcoe/resources/resource_manager.hpp>
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/core/types.hpp>
-#include <string>
-#include <expected>
-#include <mutex>
+#include <soundcoe/resources/resource_manager.hpp>
 #include <atomic>
-#include <unordered_map>
 #include <chrono>
 #include <cstddef>
+#include <expected>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 
 namespace soundcoe
 {
@@ -71,8 +71,10 @@ namespace soundcoe
 
             template <typename Setter, typename Getter>
             void update_all_audio_property(std::unordered_map<std::size_t, active_audio> &active_audio_,
-                                        Setter set_property, Getter get_base_property,
-                                        float master_multiplier, float category_multiplier)
+                                           Setter set_property,
+                                           Getter get_base_property,
+                                           float master_multiplier,
+                                           float category_multiplier)
             {
                 for (auto it = active_audio_.begin(); it != active_audio_.end();)
                 {
@@ -101,46 +103,73 @@ namespace soundcoe
             [[nodiscard]] std::expected<void, error> set_listener_orientation_impl(const vec3 &forward, const vec3 &up);
 
             [[nodiscard]] std::expected<void, error> fade_to_volume(
-                std::unordered_map<std::size_t, active_audio> &active_audio_, std::size_t handle, float target_volume,
-                float duration, const std::string &method);
-            [[nodiscard]] std::expected<void, error> fade(
-                std::unordered_map<std::size_t, active_audio> &active_audio_, std::size_t handle, bool fade_in, float duration,
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                std::size_t handle,
+                float target_volume,
+                float duration,
                 const std::string &method);
+            [[nodiscard]] std::expected<void, error> fade(std::unordered_map<std::size_t, active_audio> &active_audio_,
+                                                          std::size_t handle,
+                                                          bool fade_in,
+                                                          float duration,
+                                                          const std::string &method);
 
             [[nodiscard]] std::expected<bool, error> check_audio_state(
-                std::unordered_map<std::size_t, active_audio> &active_audio_, std::size_t handle, sound_state state,
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                std::size_t handle,
+                sound_state state,
                 const std::string &method);
 
             [[nodiscard]] std::expected<void, error> set_audio_property(
-                std::unordered_map<std::size_t, active_audio> &active_audio_, std::size_t handle, property_type type,
-                const std::string &method, float value, float y = 0.0f, float z = 0.0f);
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                std::size_t handle,
+                property_type type,
+                const std::string &method,
+                float value,
+                float y = 0.0f,
+                float z = 0.0f);
 
             [[nodiscard]] std::expected<void, error> audio_operation(
-                std::unordered_map<std::size_t, active_audio> &active_audio_, std::size_t handle, sound_state operation,
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                std::size_t handle,
+                sound_state operation,
                 const std::string &method);
             [[nodiscard]] std::expected<void, error> audio_operation_all(
-                std::unordered_map<std::size_t, active_audio> &active_audio_, sound_state operation,
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                sound_state operation,
                 const std::string &method);
 
             [[nodiscard]] std::expected<std::size_t, error> play(
-                std::unordered_map<std::size_t, active_audio> &active_audio_, const std::string &filename, float volume,
-                float pitch, bool loop, sound_priority priority, std::atomic<std::size_t> &next_handle,
-                const std::string &method, float master_category_volume, float master_category_pitch,
-                bool is_3d = false, const vec3 &position = vec3::zero(), const vec3 &velocity = vec3::zero());
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                const std::string &filename,
+                float volume,
+                float pitch,
+                bool loop,
+                sound_priority priority,
+                std::atomic<std::size_t> &next_handle,
+                const std::string &method,
+                float master_category_volume,
+                float master_category_pitch,
+                bool is_3d = false,
+                const vec3 &position = vec3::zero(),
+                const vec3 &velocity = vec3::zero());
 
             void handle_streaming_audio();
             void handle_fade_effects(std::unordered_map<std::size_t, active_audio> &active_audio_,
-                                float category_multiplier, float delta_time);
+                                     float category_multiplier,
+                                     float delta_time);
             void handle_inactive_audio(std::unordered_map<std::size_t, active_audio> &active_audio_);
 
         public:
             sound_manager();
             ~sound_manager();
 
-            [[nodiscard]] std::expected<void, error> initialize(
-                const std::string &audio_root_directory, std::size_t max_sources = 64,
-                std::size_t max_cache_size_mb = UNLIMITED_CACHE, const std::string &sound_subdir = "sfx",
-                const std::string &music_subdir = "music", LogLevel level = LogLevel::DEBUG);
+            [[nodiscard]] std::expected<void, error> initialize(const std::string &audio_root_directory,
+                                                                std::size_t max_sources = 64,
+                                                                std::size_t max_cache_size_mb = UNLIMITED_CACHE,
+                                                                const std::string &sound_subdir = "sfx",
+                                                                const std::string &music_subdir = "music",
+                                                                LogLevel level = LogLevel::DEBUG);
             void shutdown();
             [[nodiscard]] bool is_initialized() const;
 
@@ -151,14 +180,24 @@ namespace soundcoe
             void update();
 
             [[nodiscard]] std::expected<sound_handle, error> play_sound(
-                const std::string &filename, float volume = 1.0f, float pitch = 1.0f, bool loop = false,
+                const std::string &filename,
+                float volume = 1.0f,
+                float pitch = 1.0f,
+                bool loop = false,
                 sound_priority priority = sound_priority::medium);
             [[nodiscard]] std::expected<sound_handle, error> play_sound3d(
-                const std::string &filename, const vec3 &position, const vec3 &velocity = vec3::zero(),
-                float volume = 1.0f, float pitch = 1.0f, bool loop = false,
+                const std::string &filename,
+                const vec3 &position,
+                const vec3 &velocity = vec3::zero(),
+                float volume = 1.0f,
+                float pitch = 1.0f,
+                bool loop = false,
                 sound_priority priority = sound_priority::medium);
             [[nodiscard]] std::expected<music_handle, error> play_music(
-                const std::string &filename, float volume = 1.0f, float pitch = 1.0f, bool loop = true,
+                const std::string &filename,
+                float volume = 1.0f,
+                float pitch = 1.0f,
+                bool loop = true,
                 sound_priority priority = sound_priority::critical);
 
             [[nodiscard]] std::expected<void, error> pause_sound(sound_handle handle);
@@ -194,16 +233,26 @@ namespace soundcoe
             [[nodiscard]] std::size_t get_active_music_count() const;
 
             [[nodiscard]] std::expected<sound_handle, error> fade_in_sound(
-                const std::string &filename, float duration, float volume = 1.0f, float pitch = 1.0f,
-                bool loop = false, sound_priority priority = sound_priority::medium);
+                const std::string &filename,
+                float duration,
+                float volume = 1.0f,
+                float pitch = 1.0f,
+                bool loop = false,
+                sound_priority priority = sound_priority::medium);
             [[nodiscard]] std::expected<music_handle, error> fade_in_music(
-                const std::string &filename, float duration, float volume = 1.0f, float pitch = 1.0f,
-                bool loop = true, sound_priority priority = sound_priority::critical);
+                const std::string &filename,
+                float duration,
+                float volume = 1.0f,
+                float pitch = 1.0f,
+                bool loop = true,
+                sound_priority priority = sound_priority::critical);
             [[nodiscard]] std::expected<void, error> fade_out_sound(sound_handle handle, float duration);
             [[nodiscard]] std::expected<void, error> fade_out_music(music_handle handle, float duration);
-            [[nodiscard]] std::expected<void, error> fade_to_volume_sound(sound_handle handle, float target_volume,
+            [[nodiscard]] std::expected<void, error> fade_to_volume_sound(sound_handle handle,
+                                                                          float target_volume,
                                                                           float duration);
-            [[nodiscard]] std::expected<void, error> fade_to_volume_music(music_handle handle, float target_volume,
+            [[nodiscard]] std::expected<void, error> fade_to_volume_music(music_handle handle,
+                                                                          float target_volume,
                                                                           float duration);
 
             void set_master_volume(float volume);
@@ -229,8 +278,10 @@ namespace soundcoe
             [[nodiscard]] bool is_sounds_muted() const;
             [[nodiscard]] bool is_music_muted() const;
 
-            [[nodiscard]] std::expected<void, error> update_listener(
-                const vec3 &position, const vec3 &velocity, const vec3 &forward, const vec3 &up = vec3::up());
+            [[nodiscard]] std::expected<void, error> update_listener(const vec3 &position,
+                                                                     const vec3 &velocity,
+                                                                     const vec3 &forward,
+                                                                     const vec3 &up = vec3::up());
             [[nodiscard]] std::expected<void, error> set_listener_position(const vec3 &position);
             [[nodiscard]] std::expected<void, error> set_listener_velocity(const vec3 &velocity);
             [[nodiscard]] std::expected<void, error> set_listener_forward(const vec3 &forward);

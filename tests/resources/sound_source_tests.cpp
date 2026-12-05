@@ -3,9 +3,9 @@
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
-#include <utils/test_audio_files.hpp>
-#include <gtest/gtest.h>
 #include <AL/al.h>
+#include <gtest/gtest.h>
+#include <utils/test_audio_files.hpp>
 #include <expected>
 #include <string>
 #include <utility>
@@ -30,10 +30,7 @@ protected:
         ASSERT_TRUE(m_audio_context.initialize());
     }
 
-    void TearDown() override
-    {
-        static_cast<void>(m_audio_context.shutdown());
-    }
+    void TearDown() override { static_cast<void>(m_audio_context.shutdown()); }
 
     static void SetUpTestSuite() { test_audio_files::create_test_files(); }
     static void TearDownTestSuite() { test_audio_files::cleanup(); }

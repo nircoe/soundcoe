@@ -17,15 +17,9 @@ class AudioContextTests : public ::testing::Test
 protected:
     audio_context m_audio_context;
 
-    void SetUp() override
-    {
-        ASSERT_TRUE(m_audio_context.initialize());
-    }
+    void SetUp() override { ASSERT_TRUE(m_audio_context.initialize()); }
 
-    void TearDown() override
-    {
-        static_cast<void>(m_audio_context.shutdown());
-    }
+    void TearDown() override { static_cast<void>(m_audio_context.shutdown()); }
 };
 
 TEST_F(AudioContextTests, InitializationAndShutdown)
@@ -45,7 +39,8 @@ TEST_F(AudioContextTests, InitializationAndShutdown)
 
         for (int i = 0; i < num_threads; ++i)
         {
-            futures.push_back(std::async(std::launch::async, [&]() {
+            futures.push_back(std::async(std::launch::async, [&]()
+            {
                 bool all_succeeded = true;
 
                 for (int j = 0; j < 10; ++j)
@@ -60,7 +55,7 @@ TEST_F(AudioContextTests, InitializationAndShutdown)
             }));
         }
 
-        for (auto& future : futures)
+        for (auto &future : futures)
         {
             EXPECT_TRUE(future.get());
         }

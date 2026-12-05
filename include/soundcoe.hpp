@@ -3,9 +3,9 @@
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/utils/math.hpp>
-#include <string>
-#include <expected>
 #include <cstddef>
+#include <expected>
+#include <string>
 
 namespace soundcoe
 {
@@ -13,9 +13,9 @@ namespace soundcoe
     {
         class sound_manager;
 
-        sound_manager& get_sound_manager_instance();
-    }
-}
+        sound_manager &get_sound_manager_instance();
+    } // namespace internal
+} // namespace soundcoe
 
 namespace soundcoe
 {
@@ -40,10 +40,12 @@ namespace soundcoe
      * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
      * OpenAL error.
      */
-    [[nodiscard]] std::expected<void, error> initialize(
-        const std::string &audio_root_directory, std::size_t max_sources = 64,
-        std::size_t max_cache_size_mb = UNLIMITED_CACHE, const std::string &sound_subdir = "sfx",
-        const std::string &music_subdir = "music", LogLevel level = LogLevel::DEBUG);
+    [[nodiscard]] std::expected<void, error> initialize(const std::string &audio_root_directory,
+                                                        std::size_t max_sources = 64,
+                                                        std::size_t max_cache_size_mb = UNLIMITED_CACHE,
+                                                        const std::string &sound_subdir = "sfx",
+                                                        const std::string &music_subdir = "music",
+                                                        LogLevel level = LogLevel::DEBUG);
 
     /**
      * Starts soundcoe with the settings from an init_config and loads the optional "general" folder under its
@@ -90,9 +92,11 @@ namespace soundcoe
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
      * resource_exhausted, OpenAL error.
      */
-    [[nodiscard]] std::expected<sound_handle, error> play_sound(
-        const std::string &filename, float volume = 1.0f, float pitch = 1.0f, bool loop = false,
-        sound_priority priority = sound_priority::medium);
+    [[nodiscard]] std::expected<sound_handle, error> play_sound(const std::string &filename,
+                                                                float volume = 1.0f,
+                                                                float pitch = 1.0f,
+                                                                bool loop = false,
+                                                                sound_priority priority = sound_priority::medium);
 
     /**
      * Plays a sound effect at a position in the world, from the sound_subdir folder of "general" or a loaded scene. The
@@ -102,10 +106,13 @@ namespace soundcoe
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
      * resource_exhausted, OpenAL error.
      */
-    [[nodiscard]] std::expected<sound_handle, error> play_sound3d(
-        const std::string &filename, const vec3 &position, const vec3 &velocity = vec3::zero(),
-        float volume = 1.0f, float pitch = 1.0f, bool loop = false,
-        sound_priority priority = sound_priority::medium);
+    [[nodiscard]] std::expected<sound_handle, error> play_sound3d(const std::string &filename,
+                                                                  const vec3 &position,
+                                                                  const vec3 &velocity = vec3::zero(),
+                                                                  float volume = 1.0f,
+                                                                  float pitch = 1.0f,
+                                                                  bool loop = false,
+                                                                  sound_priority priority = sound_priority::medium);
 
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene. Loops by default. When
@@ -114,9 +121,11 @@ namespace soundcoe
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
      * resource_exhausted, OpenAL error.
      */
-    [[nodiscard]] std::expected<music_handle, error> play_music(
-        const std::string &filename, float volume = 1.0f, float pitch = 1.0f, bool loop = true,
-        sound_priority priority = sound_priority::critical);
+    [[nodiscard]] std::expected<music_handle, error> play_music(const std::string &filename,
+                                                                float volume = 1.0f,
+                                                                float pitch = 1.0f,
+                                                                bool loop = true,
+                                                                sound_priority priority = sound_priority::critical);
 
     // Pauses a sound effect. Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
     [[nodiscard]] std::expected<void, error> pause_sound(sound_handle handle);
@@ -231,9 +240,12 @@ namespace soundcoe
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
      * audio_decode_failure, filesystem_error, resource_exhausted, OpenAL error.
      */
-    [[nodiscard]] std::expected<sound_handle, error> fade_in_sound(
-        const std::string &filename, float duration, float volume = 1.0f, float pitch = 1.0f, bool loop = false,
-        sound_priority priority = sound_priority::medium);
+    [[nodiscard]] std::expected<sound_handle, error> fade_in_sound(const std::string &filename,
+                                                                   float duration,
+                                                                   float volume = 1.0f,
+                                                                   float pitch = 1.0f,
+                                                                   bool loop = false,
+                                                                   sound_priority priority = sound_priority::medium);
 
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene and fades it in from silence to
@@ -243,9 +255,12 @@ namespace soundcoe
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
      * audio_decode_failure, filesystem_error, resource_exhausted, OpenAL error.
      */
-    [[nodiscard]] std::expected<music_handle, error> fade_in_music(
-        const std::string &filename, float duration, float volume = 1.0f, float pitch = 1.0f, bool loop = true,
-        sound_priority priority = sound_priority::critical);
+    [[nodiscard]] std::expected<music_handle, error> fade_in_music(const std::string &filename,
+                                                                   float duration,
+                                                                   float volume = 1.0f,
+                                                                   float pitch = 1.0f,
+                                                                   bool loop = true,
+                                                                   sound_priority priority = sound_priority::critical);
 
     /**
      * Fades a sound effect to silence over duration seconds, then stops it. The fade advances in update(), and the
@@ -269,7 +284,8 @@ namespace soundcoe
      * Errors: invalid_handle, source_inactive (playback was cut off), invalid_argument (duration <= 0 or
      * target_volume < 0), invalid_state (paused or stopped).
      */
-    [[nodiscard]] std::expected<void, error> fade_to_volume_sound(sound_handle handle, float target_volume,
+    [[nodiscard]] std::expected<void, error> fade_to_volume_sound(sound_handle handle,
+                                                                  float target_volume,
                                                                   float duration);
 
     /**
@@ -278,7 +294,8 @@ namespace soundcoe
      * Errors: invalid_handle, source_inactive (playback was cut off), invalid_argument (duration <= 0 or
      * target_volume < 0), invalid_state (paused or stopped).
      */
-    [[nodiscard]] std::expected<void, error> fade_to_volume_music(music_handle handle, float target_volume,
+    [[nodiscard]] std::expected<void, error> fade_to_volume_music(music_handle handle,
+                                                                  float target_volume,
                                                                   float duration);
 
     // Sets the master volume multiplier for all audio.
@@ -348,8 +365,10 @@ namespace soundcoe
      * Sets the listener's position, velocity, forward and up at once. forward and up must be normalized.
      * Errors: OpenAL error.
      */
-    [[nodiscard]] std::expected<void, error> update_listener(
-        const vec3 &position, const vec3 &velocity, const vec3 &forward, const vec3 &up = vec3::up());
+    [[nodiscard]] std::expected<void, error> update_listener(const vec3 &position,
+                                                             const vec3 &velocity,
+                                                             const vec3 &forward,
+                                                             const vec3 &up = vec3::up());
 
     // Sets the listener's position. Errors: OpenAL error.
     [[nodiscard]] std::expected<void, error> set_listener_position(const vec3 &position);

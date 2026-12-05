@@ -27,9 +27,11 @@ namespace soundcoe
         [[nodiscard]] float smoothstep(float edge0, float edge1, float x);
         [[nodiscard]] float exponential_fade(float t, float curve = 2.0f);
 
-        [[nodiscard]] float calculate_volume_by_distance(float distance, float max_distance,
+        [[nodiscard]] float calculate_volume_by_distance(float distance,
+                                                         float max_distance,
                                                          float rolloff_factor = 1.0f);
-        [[nodiscard]] float calculate_pan(const vec3 &listener_position, const vec3 &source_position,
+        [[nodiscard]] float calculate_pan(const vec3 &listener_position,
+                                          const vec3 &source_position,
                                           const vec3 &listener_forward);
 
         [[nodiscard]] float semitones_to_ratio(float semitones);

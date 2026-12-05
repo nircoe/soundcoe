@@ -7,7 +7,7 @@
 #include <utility>
 
 #if SOUNDCOE_USE_LOGCOE
-#include <logcoe.hpp>
+    #include <logcoe.hpp>
 #endif
 
 namespace soundcoe
@@ -25,16 +25,17 @@ namespace soundcoe
 
         sound_source::sound_source() : m_position(vec3::zero()), m_velocity(vec3::zero()) { }
 
-        sound_source::sound_source(sound_source &&other) noexcept :
-            m_source_id(std::exchange(other.m_source_id, 0)), m_volume(std::exchange(other.m_volume, 1.0f)),
-            m_pitch(std::exchange(other.m_pitch, 1.0f)), m_position(std::exchange(other.m_position, vec3::zero())),
-            m_velocity(std::exchange(other.m_velocity, vec3::zero())),
-            m_looping(std::exchange(other.m_looping, AL_FALSE)), m_created(std::exchange(other.m_created, false))
-        { }
+        sound_source::sound_source(sound_source &&other) noexcept
+            : m_source_id(std::exchange(other.m_source_id, 0)), m_volume(std::exchange(other.m_volume, 1.0f)),
+              m_pitch(std::exchange(other.m_pitch, 1.0f)), m_position(std::exchange(other.m_position, vec3::zero())),
+              m_velocity(std::exchange(other.m_velocity, vec3::zero())),
+              m_looping(std::exchange(other.m_looping, AL_FALSE)), m_created(std::exchange(other.m_created, false))
+        {
+        }
 
         sound_source &sound_source::operator=(sound_source &&other) noexcept
         {
-            if(this == &other) return *this;
+            if (this == &other) return *this;
 
             if (auto r = destroy(); !r)
                 logcoe::warning("sound_source::operator=: Failed to destroy the previous source: " + r.error().message);
@@ -57,24 +58,20 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::create()
         {
-            if(m_created)
+            if (m_created)
             {
                 logcoe::info("sound_source::create: sound_source is already created");
                 return {};
             }
 
             alGenSources(1, &m_source_id);
-            if(auto r = error_handler::check_openal_error("Generate Source"); !r)
-                return r;
+            if (auto r = error_handler::check_openal_error("Generate Source"); !r) return r;
 
             m_created = true;
 
-            if(auto r = set_volume(1.0f); !r)
-                return r;
-            if(auto r = set_pitch(1.0f); !r)
-                return r;
-            if(auto r = set_looping(false); !r)
-                return r;
+            if (auto r = set_volume(1.0f); !r) return r;
+            if (auto r = set_pitch(1.0f); !r) return r;
+            if (auto r = set_looping(false); !r) return r;
 
             logcoe::info("sound_source::create: sound_source created successfully");
             return {};
@@ -82,7 +79,7 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::destroy()
         {
-            if(!m_created) return {};
+            if (!m_created) return {};
 
             if (is_playing() || is_paused())
             {
@@ -109,18 +106,16 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::attach_buffer(const sound_buffer &buffer)
         {
-            if(!m_created)
+            if (!m_created)
             {
-                if(auto r = create(); !r)
-                    return r;
+                if (auto r = create(); !r) return r;
             }
 
             ALint buffer_id;
             alGetSourcei(m_source_id, AL_BUFFER, &buffer_id);
-            if(buffer_id != 0)
+            if (buffer_id != 0)
             {
-                if(auto r = detach_buffer(); !r)
-                    return r;
+                if (auto r = detach_buffer(); !r) return r;
             }
 
             alSourcei(m_source_id, AL_BUFFER, static_cast<ALint>(buffer.get_buffer_id()));
@@ -129,7 +124,7 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::detach_buffer()
         {
-            if(!m_created) return {};
+            if (!m_created) return {};
 
             if (is_playing() || is_paused())
             {
@@ -143,10 +138,9 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::play()
         {
-            if (!m_created)
-                return not_created("play");
+            if (!m_created) return not_created("play");
 
-            if(is_playing())
+            if (is_playing())
             {
                 logcoe::debug("sound_source::play: sound_source is already playing");
                 return {};
@@ -158,10 +152,9 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::pause()
         {
-            if (!m_created)
-                return not_created("pause");
+            if (!m_created) return not_created("pause");
 
-            if(is_paused())
+            if (is_paused())
             {
                 logcoe::debug("sound_source::pause: sound_source is already paused");
                 return {};
@@ -173,10 +166,9 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::stop()
         {
-            if (!m_created)
-                return not_created("stop");
+            if (!m_created) return not_created("stop");
 
-            if(!(is_playing() || is_paused()))
+            if (!(is_playing() || is_paused()))
             {
                 logcoe::debug("sound_source::stop: sound_source is already stopped or in initial state");
                 return {};
@@ -188,13 +180,11 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::set_volume(float volume)
         {
-            if (!m_created)
-                return not_created("set_volume");
+            if (!m_created) return not_created("set_volume");
 
             ALfloat al_volume = static_cast<ALfloat>(volume);
             alSourcef(m_source_id, AL_GAIN, al_volume);
-            if(auto r = error_handler::check_openal_error("Set Volume"); !r)
-                return r;
+            if (auto r = error_handler::check_openal_error("Set Volume"); !r) return r;
 
             m_volume = al_volume;
             return {};
@@ -202,13 +192,11 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::set_pitch(float pitch)
         {
-            if (!m_created)
-                return not_created("set_pitch");
+            if (!m_created) return not_created("set_pitch");
 
             ALfloat al_pitch = static_cast<ALfloat>(pitch);
             alSourcef(m_source_id, AL_PITCH, al_pitch);
-            if(auto r = error_handler::check_openal_error("Set Pitch"); !r)
-                return r;
+            if (auto r = error_handler::check_openal_error("Set Pitch"); !r) return r;
 
             m_pitch = al_pitch;
             return {};
@@ -216,13 +204,11 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::set_position(const vec3 &position)
         {
-            if (!m_created)
-                return not_created("set_position");
+            if (!m_created) return not_created("set_position");
 
-            alSource3f(m_source_id, AL_POSITION,
-                    static_cast<ALfloat>(position.x), static_cast<ALfloat>(position.y), static_cast<ALfloat>(position.z));
-            if(auto r = error_handler::check_openal_error("Set Position"); !r)
-                return r;
+            alSource3f(m_source_id, AL_POSITION, static_cast<ALfloat>(position.x), static_cast<ALfloat>(position.y),
+                       static_cast<ALfloat>(position.z));
+            if (auto r = error_handler::check_openal_error("Set Position"); !r) return r;
 
             m_position = position;
             return {};
@@ -230,13 +216,11 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::set_velocity(const vec3 &velocity)
         {
-            if (!m_created)
-                return not_created("set_velocity");
+            if (!m_created) return not_created("set_velocity");
 
-            alSource3f(m_source_id, AL_VELOCITY,
-                    static_cast<ALfloat>(velocity.x), static_cast<ALfloat>(velocity.y), static_cast<ALfloat>(velocity.z));
-            if(auto r = error_handler::check_openal_error("Set Velocity"); !r)
-                return r;
+            alSource3f(m_source_id, AL_VELOCITY, static_cast<ALfloat>(velocity.x), static_cast<ALfloat>(velocity.y),
+                       static_cast<ALfloat>(velocity.z));
+            if (auto r = error_handler::check_openal_error("Set Velocity"); !r) return r;
 
             m_velocity = velocity;
             return {};
@@ -244,31 +228,44 @@ namespace soundcoe
 
         std::expected<void, error> sound_source::set_looping(bool looping)
         {
-            if (!m_created)
-                return not_created("set_looping");
+            if (!m_created) return not_created("set_looping");
 
             ALboolean al_looping = looping ? AL_TRUE : AL_FALSE;
             alSourcei(m_source_id, AL_LOOPING, al_looping);
-            if(auto r = error_handler::check_openal_error("Set Looping"); !r)
-                return r;
+            if (auto r = error_handler::check_openal_error("Set Looping"); !r) return r;
 
             m_looping = al_looping;
             return {};
         }
 
-        float sound_source::get_volume() const noexcept { return static_cast<float>(m_volume); }
+        float sound_source::get_volume() const noexcept
+        {
+            return static_cast<float>(m_volume);
+        }
 
-        float sound_source::get_pitch() const noexcept { return static_cast<float>(m_pitch); }
+        float sound_source::get_pitch() const noexcept
+        {
+            return static_cast<float>(m_pitch);
+        }
 
-        const vec3 &sound_source::get_position() const noexcept { return m_position; }
+        const vec3 &sound_source::get_position() const noexcept
+        {
+            return m_position;
+        }
 
-        const vec3 &sound_source::get_velocity() const noexcept { return m_velocity; }
+        const vec3 &sound_source::get_velocity() const noexcept
+        {
+            return m_velocity;
+        }
 
-        bool sound_source::is_looping() const noexcept { return static_cast<bool>(m_looping); }
+        bool sound_source::is_looping() const noexcept
+        {
+            return static_cast<bool>(m_looping);
+        }
 
         sound_state sound_source::get_state() const
         {
-            if(!m_created)
+            if (!m_created)
             {
                 logcoe::warning("sound_source::get_state: sound_source not created");
                 return sound_state::initial;
@@ -276,31 +273,46 @@ namespace soundcoe
 
             ALint state;
             alGetSourcei(m_source_id, AL_SOURCE_STATE, &state);
-            if(!error_handler::check_openal_error("Get Source State"))
-                return sound_state::initial;
+            if (!error_handler::check_openal_error("Get Source State")) return sound_state::initial;
 
-            switch(state)
+            switch (state)
             {
-                case AL_INITIAL: return sound_state::initial;
-                case AL_PLAYING: return sound_state::playing;
-                case AL_PAUSED: return sound_state::paused;
-                case AL_STOPPED: return sound_state::stopped;
+                case AL_INITIAL:
+                    return sound_state::initial;
+                case AL_PLAYING:
+                    return sound_state::playing;
+                case AL_PAUSED:
+                    return sound_state::paused;
+                case AL_STOPPED:
+                    return sound_state::stopped;
             }
 
             return sound_state::initial;
         }
 
-        bool sound_source::is_playing() const { return get_state() == sound_state::playing; }
+        bool sound_source::is_playing() const
+        {
+            return get_state() == sound_state::playing;
+        }
 
-        bool sound_source::is_paused() const { return get_state() == sound_state::paused; }
+        bool sound_source::is_paused() const
+        {
+            return get_state() == sound_state::paused;
+        }
 
-        bool sound_source::is_stopped() const { return get_state() == sound_state::stopped; }
+        bool sound_source::is_stopped() const
+        {
+            return get_state() == sound_state::stopped;
+        }
 
-        ALuint sound_source::get_source_id() const noexcept { return m_source_id; }
+        ALuint sound_source::get_source_id() const noexcept
+        {
+            return m_source_id;
+        }
 
         ALuint sound_source::get_buffer_id() const
         {
-            if(!m_created)
+            if (!m_created)
             {
                 logcoe::warning("sound_source::get_buffer_id: sound_source not created");
                 return 0;
@@ -308,8 +320,7 @@ namespace soundcoe
 
             ALint buffer_id;
             alGetSourcei(m_source_id, AL_BUFFER, &buffer_id);
-            if(!error_handler::check_openal_error("Get Buffer Id"))
-                return 0;
+            if (!error_handler::check_openal_error("Get Buffer Id")) return 0;
 
             return static_cast<ALuint>(buffer_id);
         }

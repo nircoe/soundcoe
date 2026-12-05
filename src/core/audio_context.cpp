@@ -4,7 +4,7 @@
 #include <format>
 
 #if SOUNDCOE_USE_LOGCOE
-#include <logcoe.hpp>
+    #include <logcoe.hpp>
 #endif
 
 namespace soundcoe
@@ -15,8 +15,7 @@ namespace soundcoe
         {
             [[nodiscard]] error alc_failure(ALCdevice *device, const std::string &operation)
             {
-                if (auto r = error_handler::check_alc_error(device, operation); !r)
-                    return r.error();
+                if (auto r = error_handler::check_alc_error(device, operation); !r) return r.error();
 
                 return error_handler::make_error(error_code::alc_error, std::format("{} failed", operation));
             }
@@ -35,12 +34,12 @@ namespace soundcoe
             std::lock_guard<std::mutex> lock(m_mutex);
 
             bool device_opened = false, context_created = false;
-            if(m_initialized)
+            if (m_initialized)
             {
                 ALCcontext *current = alcGetCurrentContext();
                 if (m_device && m_context)
                 {
-                    if(m_context == current)
+                    if (m_context == current)
                     {
                         logcoe::info("audio_context::initialize: audio_context is already initialized");
                         return {};
@@ -48,23 +47,24 @@ namespace soundcoe
                     device_opened = true;
                     context_created = true;
                 }
-                else if(m_device && !m_context)
+                else if (m_device && !m_context)
                 {
                     device_opened = true;
                     context_created = false;
                 }
             }
 
-            if(!device_opened)
+            if (!device_opened)
             {
-                logcoe::debug("audio_context::initialize: Initializing ALCdevice: " + (device_name.empty() ? "default" : device_name));
+                logcoe::debug("audio_context::initialize: Initializing ALCdevice: " +
+                              (device_name.empty() ? "default" : device_name));
                 m_device = alcOpenDevice(device_name.empty() ? nullptr : device_name.c_str());
                 if (!m_device)
-                    return std::unexpected(alc_failure(nullptr,
-                        "Open Audio Device: \"" + (device_name.empty() ? "default" : device_name) + "\""));
+                    return std::unexpected(alc_failure(
+                        nullptr, "Open Audio Device: \"" + (device_name.empty() ? "default" : device_name) + "\""));
             }
 
-            if(!context_created)
+            if (!context_created)
             {
                 logcoe::info("audio_context::initialize: Initializing audio_context");
                 m_context = alcCreateContext(m_device, nullptr);
@@ -97,8 +97,7 @@ namespace soundcoe
         std::expected<void, error> audio_context::shutdown()
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            if(!m_initialized)
-                return {};
+            if (!m_initialized) return {};
 
             logcoe::info("audio_context::shutdown: Shutting down audio_context");
 
@@ -114,8 +113,7 @@ namespace soundcoe
                 alcDestroyContext(m_context);
                 if (auto r = error_handler::check_alc_error(m_device, "Destroy Context"); !r)
                 {
-                    if (result)
-                        result = std::unexpected(r.error());
+                    if (result) result = std::unexpected(r.error());
                 }
                 else
                     logcoe::debug("audio_context::shutdown: Destroy Context succeed");
@@ -127,8 +125,7 @@ namespace soundcoe
                 if (!alcCloseDevice(m_device))
                 {
                     auto err = alc_failure(m_device, "Close Device");
-                    if (result)
-                        result = std::unexpected(err);
+                    if (result) result = std::unexpected(err);
                 }
                 else
                     logcoe::debug("audio_context::shutdown: Close Device succeed");
@@ -136,8 +133,7 @@ namespace soundcoe
             m_device = nullptr;
             m_initialized = false;
 
-            if (result)
-                logcoe::info("audio_context::shutdown: audio_context shutdown complete successfully");
+            if (result) logcoe::info("audio_context::shutdown: audio_context shutdown complete successfully");
             return result;
         }
 

@@ -1,7 +1,7 @@
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/sound_manager.hpp>
-#include <utils/test_audio_files.hpp>
 #include <gtest/gtest.h>
+#include <utils/test_audio_files.hpp>
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -20,10 +20,7 @@ class SoundManagerTests : public ::testing::Test
 protected:
     sound_manager m_sound_manager;
 
-    void SetUp() override
-    {
-        test_audio_files::create_test_files();
-    }
+    void SetUp() override { test_audio_files::create_test_files(); }
 
     void TearDown() override
     {
@@ -657,16 +654,19 @@ TEST_F(SoundManagerTests, ConcurrentAccess)
     for (int i = 0; i < 4; ++i)
     {
         futures.emplace_back(std::async(std::launch::async, [this, &success_count]()
-                                        {
-            for (int j = 0; j < 10; ++j) {
+        {
+            for (int j = 0; j < 10; ++j)
+            {
                 auto handle = m_sound_manager.play_sound("beep.wav");
-                if (handle) {
+                if (handle)
+                {
                     success_count++;
                     m_sound_manager.update();
                     static_cast<void>(m_sound_manager.stop_sound(*handle));
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            } }));
+            }
+        }));
     }
 
     for (auto &future : futures)

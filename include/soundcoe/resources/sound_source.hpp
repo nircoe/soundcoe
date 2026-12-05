@@ -12,18 +12,18 @@ namespace soundcoe
     {
         class sound_source
         {
-            ALuint m_source_id       = 0;
-            ALfloat m_volume        = 1.0f;
-            ALfloat m_pitch         = 1.0f;
+            ALuint m_source_id = 0;
+            ALfloat m_volume = 1.0f;
+            ALfloat m_pitch = 1.0f;
             vec3 m_position;
             vec3 m_velocity;
-            ALboolean m_looping     = AL_FALSE;
-            bool m_created          = false;
+            ALboolean m_looping = AL_FALSE;
+            bool m_created = false;
 
         public:
             sound_source();
             sound_source(const sound_source &) = delete;
-            sound_source& operator=(const sound_source &) = delete;
+            sound_source &operator=(const sound_source &) = delete;
             sound_source(sound_source &&other) noexcept;
             sound_source &operator=(sound_source &&other) noexcept;
             ~sound_source();

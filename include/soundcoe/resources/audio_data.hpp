@@ -3,8 +3,8 @@
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/core/types.hpp>
 #include <AL/al.h>
-#include <string>
 #include <expected>
+#include <string>
 
 namespace soundcoe
 {
@@ -23,8 +23,12 @@ namespace soundcoe
             ALenum m_openal_format = AL_NONE;
             audio_format m_source_format = audio_format::unsupported;
 
-            audio_data(ALvoid *pcm_data, ALsizei pcm_data_size, ALsizei channels, ALsizei bits_per_sample, ALsizei sample_rate,
-                audio_format source_format);
+            audio_data(ALvoid *pcm_data,
+                       ALsizei pcm_data_size,
+                       ALsizei channels,
+                       ALsizei bits_per_sample,
+                       ALsizei sample_rate,
+                       audio_format source_format);
 
             void cleanup();
 

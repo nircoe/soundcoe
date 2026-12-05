@@ -4,26 +4,29 @@
 #include <cassert>
 
 #if SOUNDCOE_USE_LOGCOE
-#include <logcoe.hpp>
+    #include <logcoe.hpp>
 #endif
 
 namespace soundcoe
 {
     namespace internal
     {
-        sound_manager& get_sound_manager_instance()
+        sound_manager &get_sound_manager_instance()
         {
             static sound_manager s_sound_manager;
             return s_sound_manager;
         }
-    }
+    } // namespace internal
 
-    std::expected<void, error> initialize(const std::string &audio_root_directory, std::size_t max_sources,
-                                          std::size_t max_cache_size_mb, const std::string &sound_subdir,
-                                          const std::string &music_subdir, LogLevel level)
+    std::expected<void, error> initialize(const std::string &audio_root_directory,
+                                          std::size_t max_sources,
+                                          std::size_t max_cache_size_mb,
+                                          const std::string &sound_subdir,
+                                          const std::string &music_subdir,
+                                          LogLevel level)
     {
         return internal::get_sound_manager_instance().initialize(audio_root_directory, max_sources, max_cache_size_mb,
-                                                            sound_subdir, music_subdir, level);
+                                                                 sound_subdir, music_subdir, level);
     }
 
     std::expected<void, error> initialize(const init_config &config)
@@ -62,21 +65,26 @@ namespace soundcoe
         internal::get_sound_manager_instance().update();
     }
 
-    std::expected<sound_handle, error> play_sound(const std::string &filename, float volume, float pitch, bool loop,
-                                                  sound_priority priority)
+    std::expected<sound_handle, error> play_sound(
+        const std::string &filename, float volume, float pitch, bool loop, sound_priority priority)
     {
         return internal::get_sound_manager_instance().play_sound(filename, volume, pitch, loop, priority);
     }
 
-    std::expected<sound_handle, error> play_sound3d(const std::string &filename, const vec3 &position,
-                                                    const vec3 &velocity, float volume, float pitch, bool loop,
+    std::expected<sound_handle, error> play_sound3d(const std::string &filename,
+                                                    const vec3 &position,
+                                                    const vec3 &velocity,
+                                                    float volume,
+                                                    float pitch,
+                                                    bool loop,
                                                     sound_priority priority)
     {
-        return internal::get_sound_manager_instance().play_sound3d(filename, position, velocity, volume, pitch, loop, priority);
+        return internal::get_sound_manager_instance().play_sound3d(filename, position, velocity, volume, pitch, loop,
+                                                                   priority);
     }
 
-    std::expected<music_handle, error> play_music(const std::string &filename, float volume, float pitch, bool loop,
-                                                  sound_priority priority)
+    std::expected<music_handle, error> play_music(
+        const std::string &filename, float volume, float pitch, bool loop, sound_priority priority)
     {
         return internal::get_sound_manager_instance().play_music(filename, volume, pitch, loop, priority);
     }
@@ -235,14 +243,14 @@ namespace soundcoe
         return internal::get_sound_manager_instance().get_active_music_count();
     }
 
-    std::expected<sound_handle, error> fade_in_sound(const std::string &filename, float duration, float volume,
-                                                     float pitch, bool loop, sound_priority priority)
+    std::expected<sound_handle, error> fade_in_sound(
+        const std::string &filename, float duration, float volume, float pitch, bool loop, sound_priority priority)
     {
         return internal::get_sound_manager_instance().fade_in_sound(filename, duration, volume, pitch, loop, priority);
     }
 
-    std::expected<music_handle, error> fade_in_music(const std::string &filename, float duration, float volume,
-                                                     float pitch, bool loop, sound_priority priority)
+    std::expected<music_handle, error> fade_in_music(
+        const std::string &filename, float duration, float volume, float pitch, bool loop, sound_priority priority)
     {
         return internal::get_sound_manager_instance().fade_in_music(filename, duration, volume, pitch, loop, priority);
     }
@@ -372,7 +380,9 @@ namespace soundcoe
         return internal::get_sound_manager_instance().is_music_muted();
     }
 
-    std::expected<void, error> update_listener(const vec3 &position, const vec3 &velocity, const vec3 &forward,
+    std::expected<void, error> update_listener(const vec3 &position,
+                                               const vec3 &velocity,
+                                               const vec3 &forward,
                                                const vec3 &up)
     {
         return internal::get_sound_manager_instance().update_listener(position, velocity, forward, up);

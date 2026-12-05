@@ -1,7 +1,7 @@
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/resources/audio_data.hpp>
-#include <utils/test_audio_files.hpp>
 #include <gtest/gtest.h>
+#include <utils/test_audio_files.hpp>
 #include <string>
 
 using namespace soundcoe;

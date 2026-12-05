@@ -6,18 +6,18 @@
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
 #include <AL/al.h>
-#include <string>
-#include <memory>
-#include <unordered_map>
-#include <vector>
-#include <mutex>
+#include <chrono>
+#include <cstddef>
 #include <deque>
 #include <expected>
 #include <filesystem>
-#include <optional>
 #include <functional>
-#include <chrono>
-#include <cstddef>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace soundcoe
 {

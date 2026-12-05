@@ -2,8 +2,8 @@
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/resources/resource_manager.hpp>
 #include <soundcoe/resources/sound_source.hpp>
-#include <utils/test_audio_files.hpp>
 #include <gtest/gtest.h>
+#include <utils/test_audio_files.hpp>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
@@ -39,15 +39,9 @@ protected:
         test_audio_files::cleanup();
     }
 
-    static void SetUpTestSuite()
-    {
-        test_audio_files::create_test_files();
-    }
+    static void SetUpTestSuite() { test_audio_files::create_test_files(); }
 
-    static void TearDownTestSuite()
-    {
-        test_audio_files::cleanup();
-    }
+    static void TearDownTestSuite() { test_audio_files::cleanup(); }
 };
 
 //==============================================================================
@@ -121,8 +115,7 @@ TEST_F(ResourceManagerTests, SourcePool)
             std::size_t pool_index;
             auto source_opt = m_resource_manager.acquire_source(pool_index, sound_priority::low);
             EXPECT_TRUE(source_opt.has_value());
-            if (source_opt.has_value())
-                sources.push_back(source_opt.value());
+            if (source_opt.has_value()) sources.push_back(source_opt.value());
         }
 
         EXPECT_EQ(m_resource_manager.get_active_source_count(), 4);
@@ -132,8 +125,7 @@ TEST_F(ResourceManagerTests, SourcePool)
         EXPECT_TRUE(high_priority_opt.has_value());
         EXPECT_EQ(m_resource_manager.get_active_source_count(), 4);
 
-        if (high_priority_opt.has_value())
-            m_resource_manager.release_source(high_priority_opt.value());
+        if (high_priority_opt.has_value()) m_resource_manager.release_source(high_priority_opt.value());
 
         for (auto &source : sources)
             m_resource_manager.release_source(source);
@@ -147,16 +139,14 @@ TEST_F(ResourceManagerTests, SourcePool)
         {
             std::size_t pool_index;
             auto source_opt = m_resource_manager.acquire_source(pool_index, sound_priority::low);
-            if (source_opt.has_value())
-                low_sources.push_back(source_opt.value());
+            if (source_opt.has_value()) low_sources.push_back(source_opt.value());
         }
 
         std::size_t critical_index;
         auto critical_opt = m_resource_manager.acquire_source(critical_index, sound_priority::critical);
         EXPECT_TRUE(critical_opt.has_value());
 
-        if (critical_opt.has_value())
-            m_resource_manager.release_source(critical_opt.value());
+        if (critical_opt.has_value()) m_resource_manager.release_source(critical_opt.value());
 
         for (auto &source : low_sources)
             m_resource_manager.release_source(source);
@@ -256,8 +246,7 @@ TEST_F(ResourceManagerTests, BufferCaching)
         for (const auto &file : files)
         {
             auto buffer = m_resource_manager.get_buffer(file);
-            if (buffer.has_value())
-                m_resource_manager.release_buffer(file);
+            if (buffer.has_value()) m_resource_manager.release_buffer(file);
         }
 
         EXPECT_GT(m_resource_manager.get_cached_buffer_count(), 0);
@@ -347,17 +336,17 @@ TEST_F(ResourceManagerTests, Concurrency)
         {
             auto priority = priorities[i];
             auto future = std::async(std::launch::async, [&, priority]()
-                                     {
+            {
                 std::vector<std::reference_wrapper<sound_source>> sources;
                 for (int j = 0; j < 2; ++j)
                 {
                     std::size_t pool_index;
                     auto source_opt = m_resource_manager.acquire_source(pool_index, priority);
-                    if (source_opt.has_value())
-                        sources.push_back(source_opt.value());
+                    if (source_opt.has_value()) sources.push_back(source_opt.value());
                     std::this_thread::sleep_for(std::chrono::milliseconds(1));
                 }
-                return sources; });
+                return sources;
+            });
             futures.push_back(std::move(future));
         }
 
@@ -389,8 +378,8 @@ TEST_F(ResourceManagerTests, Concurrency)
         for (int i = 0; i < 3; ++i)
         {
             auto future = std::async(std::launch::async, [&, i]()
-                                     {
-                const std::string& filename = files[i];
+            {
+                const std::string &filename = files[i];
                 for (int j = 0; j < 3; ++j)
                 {
                     auto buffer = m_resource_manager.get_buffer(filename);
@@ -399,7 +388,8 @@ TEST_F(ResourceManagerTests, Concurrency)
                         std::this_thread::sleep_for(std::chrono::milliseconds(1));
                         m_resource_manager.release_buffer(filename);
                     }
-                } });
+                }
+            });
             futures.push_back(std::move(future));
         }
 
@@ -435,12 +425,9 @@ TEST_F(ResourceManagerTests, CompleteWorkflow)
     auto high_priority = m_resource_manager.acquire_source(high_index, sound_priority::high);
     EXPECT_TRUE(high_priority.has_value());
 
-    if (source1.has_value())
-        m_resource_manager.release_source(source1.value());
-    if (source2.has_value())
-        m_resource_manager.release_source(source2.value());
-    if (high_priority.has_value())
-        m_resource_manager.release_source(high_priority.value());
+    if (source1.has_value()) m_resource_manager.release_source(source1.value());
+    if (source2.has_value()) m_resource_manager.release_source(source2.value());
+    if (high_priority.has_value()) m_resource_manager.release_source(high_priority.value());
 
     m_resource_manager.release_buffer("sounds/test1.wav");
     m_resource_manager.release_buffer("sounds/test2.wav");

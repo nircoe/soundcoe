@@ -3,15 +3,16 @@
 #include <format>
 
 #if SOUNDCOE_USE_LOGCOE
-#include <logcoe.hpp>
+    #include <logcoe.hpp>
 #endif
 
 namespace soundcoe
 {
     namespace internal
     {
-        std::string create_error_message(const std::string& error_type, const std::string& operation,
-            const std::string& details)
+        std::string create_error_message(const std::string &error_type,
+                                         const std::string &operation,
+                                         const std::string &details)
         {
             return std::format("{}{} - {}", error_type, operation, details);
         }
@@ -26,7 +27,7 @@ namespace soundcoe
 
             std::string get_openal_error_as_string(ALenum al_error)
             {
-                switch(al_error)
+                switch (al_error)
                 {
                     case AL_NO_ERROR:
                         return "AL_NO_ERROR";
@@ -48,11 +49,11 @@ namespace soundcoe
             std::expected<void, error> check_openal_error(const std::string &operation)
             {
                 ALenum al_error = alGetError();
-                if(al_error == AL_NO_ERROR)
-                    return {};
+                if (al_error == AL_NO_ERROR) return {};
 
-                return std::unexpected(make_error(error_code::openal_error,
-                    create_error_message("OpenAL Error: ", operation, get_openal_error_as_string(al_error))));
+                return std::unexpected(
+                    make_error(error_code::openal_error, create_error_message("OpenAL Error: ", operation,
+                                                                              get_openal_error_as_string(al_error))));
             }
 
             ALenum clear_openal_error()
@@ -62,7 +63,7 @@ namespace soundcoe
 
             std::string get_alc_error_as_string(ALCenum alc_error)
             {
-                switch(alc_error)
+                switch (alc_error)
                 {
                     case ALC_NO_ERROR:
                         return "ALC_NO_ERROR";
@@ -84,11 +85,11 @@ namespace soundcoe
             std::expected<void, error> check_alc_error(ALCdevice *device, const std::string &operation)
             {
                 ALCenum alc_error = alcGetError(device);
-                if(alc_error == ALC_NO_ERROR)
-                    return {};
+                if (alc_error == ALC_NO_ERROR) return {};
 
-                return std::unexpected(make_error(error_code::alc_error,
-                    create_error_message("ALC Error: ", operation, get_alc_error_as_string(alc_error))));
+                return std::unexpected(
+                    make_error(error_code::alc_error,
+                               create_error_message("ALC Error: ", operation, get_alc_error_as_string(alc_error))));
             }
 
             ALCenum clear_alc_error(ALCdevice *device)
@@ -96,18 +97,19 @@ namespace soundcoe
                 return alcGetError(device);
             }
 
-            error make_audio_decode_error(const std::string &filename, audio_format format,
+            error make_audio_decode_error(const std::string &filename,
+                                          audio_format format,
                                           audio_decoder_operation operation)
             {
                 return make_error(error_code::audio_decode_failure,
-                    std::format("Audio Decoder Error: {} - {} - {}", filename, to_string(format),
-                        to_string(operation)));
+                                  std::format("Audio Decoder Error: {} - {} - {}", filename, to_string(format),
+                                              to_string(operation)));
             }
 
             error make_filesystem_error(const std::string &method, const std::string &path, std::error_code ec)
             {
                 return make_error(error_code::filesystem_error,
-                    std::format("{}: Failed to check \"{}\": {}", method, path, ec.message()));
+                                  std::format("{}: Failed to check \"{}\": {}", method, path, ec.message()));
             }
         } // namespace error_handler
     } // namespace internal
