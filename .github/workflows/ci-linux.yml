@@ -30,10 +30,12 @@ jobs:
             cmake-generator: 'Ninja'
             cmake-options: '-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++'
 
+          # OpenAL-Soft's bundled fmt 11.1.1 calls malloc/free without including <cstdlib>,
+          # and libc++ does not pull it in, so the Clang build force-includes it.
           - name: "Linux Clang"
             compiler: clang
             cmake-generator: 'Ninja'
-            cmake-options: '-DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 -DCMAKE_CXX_FLAGS=-stdlib=libc++ -DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++'
+            cmake-options: '-DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 "-DCMAKE_CXX_FLAGS=-stdlib=libc++ -include cstdlib" -DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++'
 
     steps:
     - name: Checkout repository
