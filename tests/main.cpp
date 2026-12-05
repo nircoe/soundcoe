@@ -31,7 +31,7 @@ int print_help()
     std::cout << "  ./soundcoe_tests --suite=SoundBufferTests" << std::endl;
     std::cout << "  ./soundcoe_tests --test=SoundSourceTests.PropertySettersAndGetters" << std::endl;
     std::cout << "  ./soundcoe_tests --suite=SoundManagerTests" << std::endl;
-    std::cout << "  ./soundcoe_tests --test=SoundManagerTests.FadeInSound" << std::endl;
+    std::cout << "  ./soundcoe_tests --test=SoundManagerTests.FadeIn" << std::endl;
 
     return 0;
 }

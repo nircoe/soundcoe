@@ -18,7 +18,7 @@
 - Audio effects: Reverb, echo, filtering with real-time processing
 
 ### Medium Priority
-- Additional audio format support: FLAC, AAC for broader compatibility
+- Additional audio format support: FLAC, AAC
 - Multi-listener support: Split-screen gaming with multiple audio perspectives
 
 ### Future Considerations
