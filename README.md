@@ -111,7 +111,8 @@ auto result = soundcoe::initialize(
 );
 ```
 
-Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your target platforms.
+Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your
+target platforms.
 
 On constrained targets, use a lower `max_sources` (default 64) and a real cache limit to save memory.
 
@@ -124,9 +125,9 @@ WAV, OGG and MP3 (`.wav`, `.ogg`, `.mp3`).
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md) - Internal design and implementation details
-- [Contributing](docs/CONTRIBUTING.md) - Development setup and contribution guidelines
-- [Roadmap](docs/ROADMAP.md) - Implemented and planned features
+- [Architecture](docs/ARCHITECTURE.md): Internal design and implementation details
+- [Contributing](docs/CONTRIBUTING.md): Development setup and contribution guidelines
+- [Roadmap](docs/ROADMAP.md): Implemented and planned features
 
 ## License
 

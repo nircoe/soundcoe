@@ -99,7 +99,7 @@ A fade out stops the source when the volume reaches 0.
 - sound_manager, resource_manager and audio_context each have one `std::mutex`
 - Every public method locks its class mutex for the whole call
 - Locks nest in one direction: sound_manager, then resource_manager, then audio_context.
-  Locks are held for the whole call, including file decode on a cache miss.
+  This includes file decode on a cache miss.
 
 ## Platform Support & Audio Backends
 

@@ -10,13 +10,14 @@ cmake --build build
 # Run tests
 ./build/tests/soundcoe_tests
 ./build/tests/soundcoe_tests --suite=SoundManagerTests
-./build/tests/soundcoe_tests --test=SoundManagerTests.FadeInSound
+./build/tests/soundcoe_tests --test=SoundManagerTests.FadeIn
 ```
 
 ## Project Structure
 
 ```
 soundcoe/
+├── .clang-format                   # Formatting rules
 ├── include/
 │   ├── soundcoe.hpp                # Public black box API
 │   └── soundcoe/
@@ -27,8 +28,8 @@ soundcoe/
 ├── src/                            # Implementation files
 ├── cmake/                          # Modular CMake configuration (openal_soft.cmake, etc.)
 ├── external/                       # Third-party libraries (dr_libs, stb)
-├── tests/                          # Tests
-└── docs/                          # Documentation
+├── tests/                          # Tests, mirroring the include/soundcoe/ layout
+└── docs/                           # Documentation
 ```
 
 ## Continuous Integration
@@ -40,6 +41,7 @@ soundcoe/
 - macOS uses real CoreAudio.
 - The Linux Clang job builds with libc++ (installed in `ci-linux.yml`), because libstdc++'s `<expected>` is incompatible
   with Clang.
+- A Format check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
 - Web is build-only. Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
 
 The null backend has no audible output, so verify playback locally.
@@ -47,7 +49,7 @@ The null backend has no audible output, so verify playback locally.
 ## Making Changes
 
 ### Code Style
-- Indent with 4 spaces (a Tab key that inserts 4 spaces is fine)
+- Formatting follows `.clang-format`. CI checks it, and `git clang-format` formats your changed lines before you push
 - Follow existing naming conventions:
   - File names: `snake_case`
   - Classes/structs/enums (types and enumerators): `snake_case`
@@ -59,9 +61,7 @@ The null backend has no audible output, so verify playback locally.
   Sometimes a parameter's natural name collides with its own type name under this all-snake_case
   scheme, like a `vec3` parameter that would naturally be called `vec3`. In that case, add a
   trailing underscore to the parameter name (`vec3_`), never a leading one (those are reserved for
-  the compiler) and never an `m_`/`s_`/`g_` prefix (those already mean something else). This
-  convention change lines soundcoe up with gamecoe's style, since gamecoe is soundcoe's main
-  consumer.
+  the compiler) and never an `m_`/`s_`/`g_` prefix (those already mean something else).
 - Keep lines up to 120 characters
 
 ### Error Handling
@@ -69,9 +69,9 @@ The null backend has no audible output, so verify playback locally.
 - Pass an error up with `return std::unexpected(r.error());`, never log it again
 - Operations that succeed or fail return `std::expected<void, error>`, functions that produce a value return
   `std::expected<T, error>`
-- Every migrated function is `[[nodiscard]]`. To drop an already-logged failure on purpose, write
-  `static_cast<void>(expr);`
-- Plain getters and cheap queries stay plain
+- Every function returning `std::expected` or `error` is `[[nodiscard]]`. To drop an already-logged failure on purpose,
+  write `static_cast<void>(expr);`
+- Plain getters and cheap queries return plain values, not `std::expected`
 - No exceptions in `src/`
 
 Tests assert the code:
@@ -87,9 +87,8 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 - Order: own header, project, other coe and third-party, standard library, guarded optional includes last
 
 ### Testing Guidelines
-- Add tests for new features in the appropriate test files
+- Tests mirror the header layout: `tests/<dir>/<name>_tests.cpp` for `include/soundcoe/<dir>/<name>.hpp`
 - Ensure thread safety tests pass for concurrent operations
-- Verify actual audio playback locally, CI has no audible output
 
 ### Commit Messages
 
@@ -113,7 +112,7 @@ Style rules:
 Examples:
 ```
 [Core]: Initialize audio system foundation (#1)
-[Core]: Implement resource management and utilities (#2)  
+[Core]: Implement resource management and utilities (#2)
 [Core]: Implement sound manager and public API (#3)
 [CI]: Add GitHub Actions workflow for automated build and testing (#4)
 [API]: Fix static function definitions in soundcoe.cpp (#6)

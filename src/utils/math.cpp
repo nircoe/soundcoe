@@ -3,7 +3,7 @@
 #include <limits>
 
 #ifndef M_PI
-#define M_PI 3.14159265358979323846
+    #define M_PI 3.14159265358979323846
 #endif
 
 namespace soundcoe
@@ -52,7 +52,7 @@ namespace soundcoe
 
         float linear_to_db(float linear)
         {
-            if(linear <= 0.0f) return -std::numeric_limits<float>::infinity();
+            if (linear <= 0.0f) return -std::numeric_limits<float>::infinity();
             return 20.0f * log10f(linear);
         }
 
@@ -63,19 +63,19 @@ namespace soundcoe
 
         float gain_to_db(float gain)
         {
-            if(gain <= 0.0f) return -std::numeric_limits<float>::infinity();
+            if (gain <= 0.0f) return -std::numeric_limits<float>::infinity();
             return 10.0f * log10f(gain);
         }
 
         float samples_to_time(unsigned int samples, unsigned int sample_rate)
         {
-            if(sample_rate == 0) return 0.0f;
+            if (sample_rate == 0) return 0.0f;
             return static_cast<float>(samples) / static_cast<float>(sample_rate);
         }
 
         int time_to_samples(float seconds, unsigned int sample_rate)
         {
-            if(seconds < 0.0f) return 0;
+            if (seconds < 0.0f) return 0;
             return static_cast<int>(lroundf(seconds * static_cast<float>(sample_rate)));
         }
 
@@ -86,9 +86,7 @@ namespace soundcoe
 
         float clamp(float value, float min, float max)
         {
-            return  (value < min) ? min :
-                    (value > max) ? max :
-                                    value;
+            return (value < min) ? min : (value > max) ? max : value;
         }
 
         float smoothstep(float edge0, float edge1, float x)
@@ -104,10 +102,10 @@ namespace soundcoe
 
         float calculate_volume_by_distance(float distance, float max_distance, float rolloff_factor)
         {
-            if(max_distance <= 0.0f)     return 0.0f;
+            if (max_distance <= 0.0f) return 0.0f;
             distance = fabsf(distance);
-            if(distance >= max_distance) return 0.0f;
-            if(distance == 0.0f)        return 1.0f;
+            if (distance >= max_distance) return 0.0f;
+            if (distance == 0.0f) return 1.0f;
             float volume_ratio = 1.0f - (distance / max_distance);
             return powf(volume_ratio, rolloff_factor);
         }
@@ -128,7 +126,7 @@ namespace soundcoe
 
         float ratio_to_semitones(float ratio)
         {
-            if(ratio <= 0.0f) return 0.0f;
+            if (ratio <= 0.0f) return 0.0f;
             return 12.0f * log2f(ratio);
         }
     } // namespace math
