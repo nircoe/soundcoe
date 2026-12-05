@@ -15,8 +15,6 @@ namespace soundcoe
 {
     namespace internal
     {
-        audio_data::audio_data() { }
-
         audio_data::audio_data(ALvoid *pcm_data,
                                ALsizei pcm_data_size,
                                ALsizei channels,

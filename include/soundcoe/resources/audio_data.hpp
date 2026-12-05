@@ -39,7 +39,7 @@ namespace soundcoe
             [[nodiscard]] static bool is_valid_ogg(const std::string &filename);
 
         public:
-            audio_data();
+            audio_data() = default;
             audio_data(const audio_data &) = delete;
             audio_data &operator=(const audio_data &) = delete;
             audio_data(audio_data &&other) noexcept;
