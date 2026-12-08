@@ -64,6 +64,12 @@ protected:
         }
     }
 
+    void step_fade()
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        m_sound_manager.update();
+    }
+
     // The one source that is playing or paused. Relies on OpenAL-Soft giving sources small ids.
     static ALuint active_source()
     {
@@ -536,8 +542,7 @@ TEST_F(SoundManagerTests, FadeIn)
         ASSERT_TRUE(m_sound_manager.fade_in_sound("beep.wav", 5.0f, 0.8f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         EXPECT_GT(source_value(AL_GAIN), 0.0f);
         EXPECT_LT(source_value(AL_GAIN), 0.8f);
 
@@ -554,8 +559,7 @@ TEST_F(SoundManagerTests, FadeIn)
         ASSERT_TRUE(m_sound_manager.fade_in_music("background.wav", 5.0f, 0.8f));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         EXPECT_GT(source_value(AL_GAIN), 0.0f);
         EXPECT_LT(source_value(AL_GAIN), 0.8f);
 
@@ -573,8 +577,7 @@ TEST_F(SoundManagerTests, FadeIn)
 
         m_sound_manager.update();
         ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.2f, 5.0f));
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         EXPECT_GT(source_value(AL_GAIN), 0.2f);
         EXPECT_LT(source_value(AL_GAIN), 1.0f);
 
@@ -591,8 +594,7 @@ TEST_F(SoundManagerTests, FadeIn)
 
         m_sound_manager.update();
         ASSERT_TRUE(m_sound_manager.fade_to_volume_music(*handle, 1.0f, 5.0f));
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         EXPECT_GT(source_value(AL_GAIN), 0.2f);
         EXPECT_LT(source_value(AL_GAIN), 1.0f);
 
@@ -649,14 +651,12 @@ TEST_F(SoundManagerTests, FadeOut)
 
         m_sound_manager.update();
         ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 5.0f));
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         float gain = source_value(AL_GAIN);
         EXPECT_LT(gain, 1.0f);
         EXPECT_GT(gain, 0.0f);
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         EXPECT_LT(source_value(AL_GAIN), gain);
 
         ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 0.1f));
@@ -673,14 +673,12 @@ TEST_F(SoundManagerTests, FadeOut)
 
         m_sound_manager.update();
         ASSERT_TRUE(m_sound_manager.fade_out_music(*handle, 5.0f));
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         float gain = source_value(AL_GAIN);
         EXPECT_LT(gain, 1.0f);
         EXPECT_GT(gain, 0.0f);
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        m_sound_manager.update();
+        step_fade();
         EXPECT_LT(source_value(AL_GAIN), gain);
 
         ASSERT_TRUE(m_sound_manager.fade_out_music(*handle, 0.1f));
