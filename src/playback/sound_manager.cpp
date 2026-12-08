@@ -1,5 +1,6 @@
 #include <soundcoe/playback/sound_manager.hpp>
 #include <soundcoe/core/error_handler.hpp>
+#include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
 #include <soundcoe_config.hpp>
 #include <AL/al.h>

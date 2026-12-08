@@ -4,6 +4,7 @@
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <filesystem>
 #include <initializer_list>
 #include <string>
 #include <utility>

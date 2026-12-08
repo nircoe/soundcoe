@@ -81,8 +81,8 @@ namespace soundcoe
 
     /**
      * Call once per frame. Fades only advance when it runs. It also removes the handles of sound effects and music
-     * tracks that were cut off, like by unload_scene(). One replaced by a new one loses its handle at once, without
-     * waiting for update().
+     * tracks that something else stopped, like unload_scene(). One that was stopped to make room for a new one loses
+     * its handle right away, without waiting for update().
      */
     void update();
 

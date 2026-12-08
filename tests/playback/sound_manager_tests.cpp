@@ -14,6 +14,16 @@
 using namespace soundcoe;
 using namespace soundcoe::internal;
 
+namespace
+{
+    void expect_vec3_near(const vec3 &actual, const vec3 &expected)
+    {
+        EXPECT_NEAR(actual.x, expected.x, 1e-5f);
+        EXPECT_NEAR(actual.y, expected.y, 1e-5f);
+        EXPECT_NEAR(actual.z, expected.z, 1e-5f);
+    }
+} // namespace
+
 //==============================================================================
 //             SoundManagerTests - SoundManager functionality tests
 //==============================================================================
@@ -796,16 +806,16 @@ TEST_F(SoundManagerTests, SpatialProperties)
         vec3 velocity(0.1f, 0.2f, 0.3f);
         auto handle = m_sound_manager.play_sound3d("beep.wav", position, velocity, 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
-        EXPECT_EQ(source_vector(AL_POSITION), position);
-        EXPECT_EQ(source_vector(AL_VELOCITY), velocity);
+        expect_vec3_near(source_vector(AL_POSITION), position);
+        expect_vec3_near(source_vector(AL_VELOCITY), velocity);
 
         vec3 new_position(4.0f, 5.0f, 6.0f);
         ASSERT_TRUE(m_sound_manager.set_sound_position(*handle, new_position));
-        EXPECT_EQ(source_vector(AL_POSITION), new_position);
+        expect_vec3_near(source_vector(AL_POSITION), new_position);
 
         vec3 new_velocity(0.4f, 0.5f, 0.6f);
         ASSERT_TRUE(m_sound_manager.set_sound_velocity(*handle, new_velocity));
-        EXPECT_EQ(source_vector(AL_VELOCITY), new_velocity);
+        expect_vec3_near(source_vector(AL_VELOCITY), new_velocity);
     }
 }
 
@@ -817,18 +827,21 @@ TEST_F(SoundManagerTests, SceneManagement)
 {
     initialize_sound_manager();
 
-    EXPECT_TRUE(m_sound_manager.is_scene_loaded("general"));
+    // Test 1: preload and unload a scene
+    {
+        EXPECT_TRUE(m_sound_manager.is_scene_loaded("general"));
 
-    EXPECT_TRUE(m_sound_manager.preload_scene("scene1"));
-    EXPECT_TRUE(m_sound_manager.is_scene_loaded("scene1"));
+        EXPECT_TRUE(m_sound_manager.preload_scene("scene1"));
+        EXPECT_TRUE(m_sound_manager.is_scene_loaded("scene1"));
 
-    auto handle = m_sound_manager.play_sound("explosion.wav");
-    EXPECT_TRUE(handle);
+        auto handle = m_sound_manager.play_sound("explosion.wav");
+        EXPECT_TRUE(handle);
 
-    EXPECT_TRUE(m_sound_manager.unload_scene("scene1"));
-    EXPECT_FALSE(m_sound_manager.is_scene_loaded("scene1"));
+        EXPECT_TRUE(m_sound_manager.unload_scene("scene1"));
+        EXPECT_FALSE(m_sound_manager.is_scene_loaded("scene1"));
+    }
 
-    // Test 1: unload_scene stops that scene's sound only, update() drops its handle
+    // Test 2: unload_scene stops that scene's sound only, update() drops its handle
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
         m_sound_manager.update();
