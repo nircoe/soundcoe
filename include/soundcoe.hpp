@@ -81,14 +81,15 @@ namespace soundcoe
 
     /**
      * Call once per frame. Fades only advance when it runs. It also removes the handles of sound effects and music
-     * tracks that were cut off, like when a higher priority one took their place.
+     * tracks that were cut off, like by unload_scene(). One replaced by a new one loses its handle at once, without
+     * waiting for update().
      */
     void update();
 
     /**
      * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene. When max_sources (set in
-     * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room. If all of
-     * them have a higher priority, resource_exhausted is returned.
+     * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room, and its
+     * handle becomes invalid at once. If all of them have a higher priority, resource_exhausted is returned.
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
      * resource_exhausted, OpenAL error.
      */
@@ -101,8 +102,8 @@ namespace soundcoe
     /**
      * Plays a sound effect at a position in the world, from the sound_subdir folder of "general" or a loaded scene. The
      * velocity is used for the doppler effect. When max_sources (set in initialize()) are all in use, the lowest
-     * priority sound effect or music track is stopped to make room. If all of them have a higher priority,
-     * resource_exhausted is returned.
+     * priority sound effect or music track is stopped to make room, and its handle becomes invalid at once. If all of
+     * them have a higher priority, resource_exhausted is returned.
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
      * resource_exhausted, OpenAL error.
      */
@@ -117,7 +118,8 @@ namespace soundcoe
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene. Loops by default. When
      * max_sources (set in initialize()) are all in use, the lowest priority sound effect or music track is stopped to
-     * make room. If all of them have a higher priority, resource_exhausted is returned.
+     * make room, and its handle becomes invalid at once. If all of them have a higher priority, resource_exhausted is
+     * returned.
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
      * resource_exhausted, OpenAL error.
      */
@@ -235,8 +237,8 @@ namespace soundcoe
     /**
      * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene and fades it in from silence to
      * volume over duration seconds. The fade advances in update(). When max_sources (set in initialize()) are all in
-     * use, the lowest priority sound effect or music track is stopped to make room. If all of them have a higher
-     * priority, resource_exhausted is returned.
+     * use, the lowest priority sound effect or music track is stopped to make room, and its handle becomes invalid at
+     * once. If all of them have a higher priority, resource_exhausted is returned.
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
      * audio_decode_failure, filesystem_error, resource_exhausted, OpenAL error.
      */
@@ -250,8 +252,8 @@ namespace soundcoe
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene and fades it in from silence to
      * volume over duration seconds. Loops by default. The fade advances in update(). When max_sources (set in
-     * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room. If all of
-     * them have a higher priority, resource_exhausted is returned.
+     * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room, and its
+     * handle becomes invalid at once. If all of them have a higher priority, resource_exhausted is returned.
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
      * audio_decode_failure, filesystem_error, resource_exhausted, OpenAL error.
      */

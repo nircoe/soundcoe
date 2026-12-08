@@ -1,6 +1,9 @@
 #pragma once
 
+#include <utils/test_audio_bytes.hpp>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +22,7 @@ public:
     inline static std::filesystem::path s_test_sub_dir2;
     inline static std::filesystem::path s_general_dir;
     inline static std::filesystem::path s_scene1_dir;
+    inline static std::filesystem::path s_formats_dir;
     inline static bool s_files_created = false;
 
     static void create_test_files()
@@ -35,6 +39,9 @@ public:
         s_general_dir = s_test_root_dir / "general" / "sfx";
         s_scene1_dir = s_test_root_dir / "scene1" / "sfx";
 
+        // Kept apart so other suites' directory file counts don't change
+        s_formats_dir = s_test_root_dir / "formats";
+
         std::filesystem::path general_music_dir = s_test_root_dir / "general" / "music";
         std::filesystem::path scene1_music_dir = s_test_root_dir / "scene1" / "music";
 
@@ -44,6 +51,7 @@ public:
         std::filesystem::create_directories(s_scene1_dir);
         std::filesystem::create_directories(general_music_dir);
         std::filesystem::create_directories(scene1_music_dir);
+        std::filesystem::create_directories(s_formats_dir);
 
         // Files for resources_tests.cpp
         create_wav_file(s_test_sub_dir1 / "test1.wav");
@@ -58,6 +66,9 @@ public:
         create_wav_file(general_music_dir / "background.wav");
         create_wav_file(scene1_music_dir / "battle.wav");
 
+        create_binary_file(s_formats_dir / "tone.ogg", OGG_TONE);
+        create_binary_file(s_formats_dir / "tone.mp3", MP3_TONE);
+
         s_files_created = true;
     }
 
@@ -70,6 +81,13 @@ public:
     }
 
 private:
+    template <std::size_t N>
+    static void create_binary_file(const std::filesystem::path &file_path, const std::array<unsigned char, N> &bytes)
+    {
+        std::ofstream file(file_path, std::ios::binary);
+        file.write(reinterpret_cast<const char *>(bytes.data()), N);
+    }
+
     static void create_wav_file(const std::filesystem::path &file_path)
     {
         std::ofstream file(file_path, std::ios::binary);

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
+#include <initializer_list>
 #include <memory>
 #include <system_error>
 #include <utility>
@@ -354,6 +355,11 @@ namespace soundcoe
             auto buffer = m_resource_manager.get_buffer(filename);
             if (!buffer) return std::unexpected(buffer.error());
 
+            // Drop the entries of freed sources before one is taken again. Must stay after get_buffer, which can evict
+            // a buffer and free its sources.
+            handle_inactive_audio(m_active_sounds);
+            handle_inactive_audio(m_active_music);
+
             std::size_t pool_index;
             auto source = m_resource_manager.acquire_source(pool_index, priority);
             if (!source)
@@ -361,6 +367,18 @@ namespace soundcoe
                 m_resource_manager.release_buffer(buffer.value());
                 return std::unexpected(source.error());
             }
+
+            // The source may have been taken from a playing audio. Its handle must not reach the new one.
+            for (auto *audios : {&m_active_sounds, &m_active_music})
+                std::erase_if(*audios, [&](const auto &item)
+                {
+                    if (item.second.m_source_index != pool_index) return false;
+
+                    logcoe::debug(
+                        std::format("sound_manager::{}: Dropping replaced audio handle: {}", method, item.first));
+                    m_resource_manager.release_buffer(item.second.m_filename);
+                    return true;
+                });
 
             if (auto r = source->get().attach_buffer(buffer->get()); !r)
             {
@@ -391,7 +409,7 @@ namespace soundcoe
 
             active_audio audio;
             audio.m_source_index = pool_index;
-            audio.m_filename = filename;
+            audio.m_filename = buffer->get().get_filename();
             audio.m_base_volume = volume;
             audio.m_base_pitch = pitch;
             audio.m_loop = loop;
@@ -488,7 +506,7 @@ namespace soundcoe
                 auto source_allocation = m_resource_manager.get_source_allocation(item.second.m_source_index);
                 if (source_allocation.has_value() && source_allocation.value().get().m_active) return false;
 
-                logcoe::debug("sound_manager::update: Cleaning up inactive audio handle: " +
+                logcoe::debug("sound_manager::handle_inactive_audio: Cleaning up inactive audio handle: " +
                               std::to_string(item.first));
                 return true;
             });
