@@ -1,15 +1,28 @@
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/sound_manager.hpp>
+#include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <future>
+#include <initializer_list>
 #include <thread>
 #include <vector>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
+
+namespace
+{
+    void expect_vec3_near(const vec3 &actual, const vec3 &expected)
+    {
+        EXPECT_NEAR(actual.x, expected.x, 1e-5f);
+        EXPECT_NEAR(actual.y, expected.y, 1e-5f);
+        EXPECT_NEAR(actual.z, expected.z, 1e-5f);
+    }
+} // namespace
 
 //==============================================================================
 //             SoundManagerTests - SoundManager functionality tests
@@ -49,6 +62,43 @@ protected:
             m_sound_manager.update();
             std::this_thread::sleep_for(std::chrono::milliseconds(16)); // ~60 FPS
         }
+    }
+
+    void step_fade()
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        m_sound_manager.update();
+    }
+
+    // The one source that is playing or paused. Relies on OpenAL-Soft giving sources small ids.
+    static ALuint active_source()
+    {
+        std::vector<ALuint> active;
+        for (ALuint id = 1; id <= 256; ++id)
+        {
+            if (!alIsSource(id)) continue;
+
+            ALint state = 0;
+            alGetSourcei(id, AL_SOURCE_STATE, &state);
+            if (state == AL_PLAYING || state == AL_PAUSED) active.push_back(id);
+        }
+
+        EXPECT_EQ(active.size(), 1);
+        return active.empty() ? 0 : active.front();
+    }
+
+    static float source_value(ALenum property)
+    {
+        float value = -1.0f;
+        alGetSourcef(active_source(), property, &value);
+        return value;
+    }
+
+    static vec3 source_vector(ALenum property)
+    {
+        vec3 value;
+        alGetSource3f(active_source(), property, &value.x, &value.y, &value.z);
+        return value;
     }
 };
 
@@ -484,6 +534,74 @@ TEST_F(SoundManagerTests, FadeIn)
         ASSERT_TRUE(music_playing);
         EXPECT_TRUE(*music_playing);
     }
+
+    // Test 4: sound gain ramps up from silence and ends at the target
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.update(); // the time since the last update() counts as fade time
+        ASSERT_TRUE(m_sound_manager.fade_in_sound("beep.wav", 5.0f, 0.8f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+
+        step_fade();
+        EXPECT_GT(source_value(AL_GAIN), 0.0f);
+        EXPECT_LT(source_value(AL_GAIN), 0.8f);
+
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        ASSERT_TRUE(m_sound_manager.fade_in_sound("beep.wav", 0.1f, 0.8f, 1.0f, true));
+        wait_for_fade(0.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.8f);
+    }
+
+    // Test 5: music gain ramps up from silence and ends at the target
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.update();
+        ASSERT_TRUE(m_sound_manager.fade_in_music("background.wav", 5.0f, 0.8f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+
+        step_fade();
+        EXPECT_GT(source_value(AL_GAIN), 0.0f);
+        EXPECT_LT(source_value(AL_GAIN), 0.8f);
+
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        ASSERT_TRUE(m_sound_manager.fade_in_music("background.wav", 0.1f, 0.8f));
+        wait_for_fade(0.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.8f);
+    }
+
+    // Test 6: fade_to_volume_sound moves the gain between the two values
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+
+        m_sound_manager.update();
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.2f, 5.0f));
+        step_fade();
+        EXPECT_GT(source_value(AL_GAIN), 0.2f);
+        EXPECT_LT(source_value(AL_GAIN), 1.0f);
+
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.5f, 0.1f));
+        wait_for_fade(0.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f);
+    }
+
+    // Test 7: fade_to_volume_music moves the gain between the two values
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_music("background.wav", 0.2f);
+        ASSERT_TRUE(handle);
+
+        m_sound_manager.update();
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_music(*handle, 1.0f, 5.0f));
+        step_fade();
+        EXPECT_GT(source_value(AL_GAIN), 0.2f);
+        EXPECT_LT(source_value(AL_GAIN), 1.0f);
+
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_music(*handle, 0.5f, 0.1f));
+        wait_for_fade(0.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f);
+    }
 }
 
 //==============================================================================
@@ -525,6 +643,178 @@ TEST_F(SoundManagerTests, FadeOut)
 
         EXPECT_EQ(m_sound_manager.get_active_music_count(), 0);
     }
+
+    // Test 3: sound gain falls, then the handle is gone
+    {
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+
+        m_sound_manager.update();
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 5.0f));
+        step_fade();
+        float gain = source_value(AL_GAIN);
+        EXPECT_LT(gain, 1.0f);
+        EXPECT_GT(gain, 0.0f);
+
+        step_fade();
+        EXPECT_LT(source_value(AL_GAIN), gain);
+
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 0.1f));
+        wait_for_fade(0.1f);
+        auto playing = m_sound_manager.is_sound_playing(*handle);
+        ASSERT_FALSE(playing);
+        EXPECT_EQ(playing.error().code, error_code::invalid_handle);
+    }
+
+    // Test 4: music gain falls, then the handle is gone
+    {
+        auto handle = m_sound_manager.play_music("background.wav");
+        ASSERT_TRUE(handle);
+
+        m_sound_manager.update();
+        ASSERT_TRUE(m_sound_manager.fade_out_music(*handle, 5.0f));
+        step_fade();
+        float gain = source_value(AL_GAIN);
+        EXPECT_LT(gain, 1.0f);
+        EXPECT_GT(gain, 0.0f);
+
+        step_fade();
+        EXPECT_LT(source_value(AL_GAIN), gain);
+
+        ASSERT_TRUE(m_sound_manager.fade_out_music(*handle, 0.1f));
+        wait_for_fade(0.1f);
+        auto playing = m_sound_manager.is_music_playing(*handle);
+        ASSERT_FALSE(playing);
+        EXPECT_EQ(playing.error().code, error_code::invalid_handle);
+    }
+}
+
+//==============================================================================
+//                              Volume and Pitch
+//==============================================================================
+
+TEST_F(SoundManagerTests, VolumeAndPitchStacking)
+{
+    initialize_sound_manager();
+
+    // Test 1: sound volume and pitch are per-sound x category x master, on play and on every master change
+    {
+        m_sound_manager.set_master_volume(0.8f);
+        m_sound_manager.set_master_sounds_volume(0.5f);
+        m_sound_manager.set_master_pitch(1.2f);
+        m_sound_manager.set_master_sounds_pitch(0.9f);
+
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 0.5f, 1.5f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 1.2f * 0.9f);
+
+        m_sound_manager.set_master_volume(0.6f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.5f);
+
+        m_sound_manager.set_master_sounds_volume(0.7f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.7f);
+
+        m_sound_manager.set_master_pitch(0.8f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 0.9f);
+
+        m_sound_manager.set_master_sounds_pitch(1.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 1.1f);
+    }
+
+    // Test 2: music stacks the same way with its own category
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.set_master_volume(0.8f);
+        m_sound_manager.set_master_music_volume(0.5f);
+        m_sound_manager.set_master_pitch(1.2f);
+        m_sound_manager.set_master_music_pitch(0.9f);
+
+        ASSERT_TRUE(m_sound_manager.play_music("background.wav", 0.5f, 1.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 1.2f * 0.9f);
+
+        m_sound_manager.set_master_volume(0.6f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.5f);
+
+        m_sound_manager.set_master_music_volume(0.7f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.7f);
+
+        m_sound_manager.set_master_pitch(0.8f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 0.9f);
+
+        m_sound_manager.set_master_music_pitch(1.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 1.1f);
+    }
+}
+
+//==============================================================================
+//                                Mute Playing
+//==============================================================================
+
+TEST_F(SoundManagerTests, MutePlaying)
+{
+    initialize_sound_manager();
+    m_sound_manager.set_master_volume(0.8f);
+
+    // Test 1: mute and unmute a playing sound
+    {
+        m_sound_manager.set_master_sounds_volume(0.5f);
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 0.5f, 1.0f, true));
+
+        m_sound_manager.mute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+
+        m_sound_manager.mute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+    }
+
+    // Test 2: mute and unmute playing music
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.set_master_music_volume(0.5f);
+        ASSERT_TRUE(m_sound_manager.play_music("background.wav", 0.5f));
+
+        m_sound_manager.mute_all_music();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_music();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+
+        m_sound_manager.mute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+    }
+}
+
+//==============================================================================
+//                                  3D Sound
+//==============================================================================
+
+TEST_F(SoundManagerTests, SpatialProperties)
+{
+    initialize_sound_manager();
+
+    // Test 1: play_sound3d sets position and velocity, the setters change them
+    {
+        vec3 position(1.0f, 2.0f, 3.0f);
+        vec3 velocity(0.1f, 0.2f, 0.3f);
+        auto handle = m_sound_manager.play_sound3d("beep.wav", position, velocity, 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        expect_vec3_near(source_vector(AL_POSITION), position);
+        expect_vec3_near(source_vector(AL_VELOCITY), velocity);
+
+        vec3 new_position(4.0f, 5.0f, 6.0f);
+        ASSERT_TRUE(m_sound_manager.set_sound_position(*handle, new_position));
+        expect_vec3_near(source_vector(AL_POSITION), new_position);
+
+        vec3 new_velocity(0.4f, 0.5f, 0.6f);
+        ASSERT_TRUE(m_sound_manager.set_sound_velocity(*handle, new_velocity));
+        expect_vec3_near(source_vector(AL_VELOCITY), new_velocity);
+    }
 }
 
 //==============================================================================
@@ -535,16 +825,161 @@ TEST_F(SoundManagerTests, SceneManagement)
 {
     initialize_sound_manager();
 
-    EXPECT_TRUE(m_sound_manager.is_scene_loaded("general"));
+    // Test 1: preload and unload a scene
+    {
+        EXPECT_TRUE(m_sound_manager.is_scene_loaded("general"));
 
-    EXPECT_TRUE(m_sound_manager.preload_scene("scene1"));
-    EXPECT_TRUE(m_sound_manager.is_scene_loaded("scene1"));
+        EXPECT_TRUE(m_sound_manager.preload_scene("scene1"));
+        EXPECT_TRUE(m_sound_manager.is_scene_loaded("scene1"));
 
-    auto handle = m_sound_manager.play_sound("explosion.wav");
-    EXPECT_TRUE(handle);
+        auto handle = m_sound_manager.play_sound("explosion.wav");
+        EXPECT_TRUE(handle);
 
-    EXPECT_TRUE(m_sound_manager.unload_scene("scene1"));
-    EXPECT_FALSE(m_sound_manager.is_scene_loaded("scene1"));
+        EXPECT_TRUE(m_sound_manager.unload_scene("scene1"));
+        EXPECT_FALSE(m_sound_manager.is_scene_loaded("scene1"));
+    }
+
+    // Test 2: unload_scene stops that scene's sound only, update() drops its handle
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.update();
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 0.5f, 1.0f, true));
+
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f); // only beep.wav is still playing
+
+        // No handle queries here, they would drop the entry themselves
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 2);
+        m_sound_manager.update();
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+    }
+}
+
+//==============================================================================
+//                                Reused Sources
+//==============================================================================
+
+TEST_F(SoundManagerTests, ReusedSource)
+{
+    // One source, so every play takes over the previous one
+    ASSERT_TRUE(m_sound_manager.initialize(test_audio_files::s_test_root_dir.string(), 1, 32));
+    m_sound_manager.update(); // the first update() only starts the clock
+
+    // Test 1: a sound taking a sound's source drops the old handle
+    {
+        auto first = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(first);
+        auto second = m_sound_manager.play_sound("click.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(second);
+
+        auto playing = m_sound_manager.is_sound_playing(*first);
+        ASSERT_FALSE(playing);
+        EXPECT_EQ(playing.error().code, error_code::invalid_handle);
+
+        auto stop = m_sound_manager.stop_sound(*first);
+        ASSERT_FALSE(stop);
+        EXPECT_EQ(stop.error().code, error_code::invalid_handle);
+
+        auto still_playing = m_sound_manager.is_sound_playing(*second);
+        ASSERT_TRUE(still_playing);
+        EXPECT_TRUE(*still_playing);
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+    }
+
+    // Test 2: music taking a sound's source drops the sound handle
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto sound = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(sound);
+        ASSERT_TRUE(m_sound_manager.play_music("background.wav"));
+
+        auto playing = m_sound_manager.is_sound_playing(*sound);
+        ASSERT_FALSE(playing);
+        EXPECT_EQ(playing.error().code, error_code::invalid_handle);
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+        EXPECT_EQ(m_sound_manager.get_active_music_count(), 1);
+    }
+
+    // Test 3: a source freed by unload_scene and taken again, with no update() in between
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        auto first = m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(first);
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true));
+
+        auto playing = m_sound_manager.is_sound_playing(*first);
+        ASSERT_FALSE(playing);
+        EXPECT_EQ(playing.error().code, error_code::invalid_handle);
+    }
+
+    // Test 4: the same file taken again after a reload still gets stopped by unload_scene
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+
+        m_sound_manager.update();
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+
+    // Test 5: two scenes with the same file name, the first one unloaded while it plays
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        for (const char *scene : {"scene_a", "scene_b"})
+        {
+            auto directory = test_audio_files::s_test_root_dir / scene / "sfx";
+            std::filesystem::create_directories(directory);
+            std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / "shot.wav");
+            ASSERT_TRUE(m_sound_manager.preload_scene(scene));
+        }
+
+        ASSERT_TRUE(m_sound_manager.play_sound("shot.wav", 1.0f, 1.0f, true));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene_a"));
+        ASSERT_TRUE(m_sound_manager.play_sound("shot.wav", 1.0f, 1.0f, true));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene_b"));
+
+        m_sound_manager.update();
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+}
+
+TEST_F(SoundManagerTests, ReleaseByFile)
+{
+    initialize_sound_manager();
+    m_sound_manager.update();
+
+    // Test 1: stopping a sound releases the file it took, not the one its name points to now
+    {
+        auto first_dir = test_audio_files::s_test_root_dir / "scene_a" / "sfx";
+        auto second_dir = test_audio_files::s_test_root_dir / "scene_b" / "sfx";
+        std::filesystem::create_directories(first_dir);
+        std::filesystem::create_directories(second_dir);
+        std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", first_dir / "other.wav");
+        std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", second_dir / "shot.wav");
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene_a"));
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene_b"));
+
+        auto first = m_sound_manager.play_sound("shot.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(first);
+
+        // scene_a was loaded first, so the name now points to its copy
+        std::filesystem::copy_file(second_dir / "shot.wav", first_dir / "shot.wav");
+        ASSERT_TRUE(m_sound_manager.play_sound("shot.wav", 1.0f, 1.0f, true));
+
+        ASSERT_TRUE(m_sound_manager.stop_sound(*first));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene_a"));
+
+        m_sound_manager.update();
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
 }
 
 //==============================================================================

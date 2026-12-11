@@ -4,6 +4,8 @@
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <filesystem>
+#include <initializer_list>
 #include <string>
 #include <utility>
 #include <vector>
@@ -95,6 +97,22 @@ TEST_F(SoundBufferTests, Loading)
         EXPECT_EQ(buffer2.get_buffer_id(), original_id);
         EXPECT_FALSE(buffer1.is_loaded());
         EXPECT_EQ(buffer1.get_buffer_id(), 0);
+    }
+}
+
+TEST_F(SoundBufferTests, CompressedFormats)
+{
+    // Test 1: load a mono OGG and a mono MP3
+    for (const char *name : {"tone.ogg", "tone.mp3"})
+    {
+        SCOPED_TRACE(name);
+        std::string filename = (test_audio_files::s_formats_dir / name).string();
+        sound_buffer buffer;
+        ASSERT_TRUE(buffer.load_from_file(filename));
+
+        EXPECT_TRUE(buffer.is_loaded());
+        EXPECT_GT(buffer.get_duration(), 0.0f);
+        EXPECT_EQ(buffer.get_filename(), filename);
     }
 }
 
