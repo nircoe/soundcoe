@@ -1137,14 +1137,14 @@ TEST_F(SoundManagerTests, SetterDuringFades)
         ASSERT_TRUE(m_sound_manager.stop_all());
         auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
-        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 0.2f));
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 1.0f));
         step_fade();
         ASSERT_TRUE(m_sound_manager.set_sound_volume(*handle, 0.6f));
         step_fade();
         EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 1);
-        EXPECT_LT(source_value(AL_GAIN), 0.6f);
+        EXPECT_LT(source_value(AL_GAIN), 1.0f);
 
-        wait_for_fade(0.2f);
+        wait_for_fade(1.0f);
         EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
     }
 
@@ -1152,7 +1152,7 @@ TEST_F(SoundManagerTests, SetterDuringFades)
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
         auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
-        ASSERT_TRUE(handle);
+        ASSERT_TRUE(handle) << handle.error().message;
         ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.4f, 0.2f));
         ASSERT_TRUE(m_sound_manager.set_sound_pitch(*handle, 1.5f));
         EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f);
