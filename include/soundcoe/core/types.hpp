@@ -110,8 +110,6 @@ namespace soundcoe
 
         enum class property_type
         {
-            volume,
-            pitch,
             position,
             velocity
         };

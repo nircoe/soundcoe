@@ -186,16 +186,36 @@ namespace soundcoe
     // Stops all sound effects and music tracks.
     void stop_all();
 
-    // Sets a sound effect's volume. Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+    /**
+     * Sets a sound effect's own volume. Master volume and mute still apply on top of it. Cancels a running fade in
+     * or fade to volume, a fade out keeps running. A fade that ends at 0 (fade out, or a fade in or fade to volume
+     * with a target of 0) also keeps running and still stops the sound.
+     * Errors: invalid_argument (negative volume), invalid_handle, source_inactive (playback was cut off), OpenAL
+     * error.
+     */
     [[nodiscard]] std::expected<void, error> set_sound_volume(sound_handle handle, float volume);
 
-    // Sets a music track's volume. Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+    /**
+     * Sets a music track's own volume. Master volume and mute still apply on top of it. Cancels a running fade in
+     * or fade to volume, a fade out keeps running. A fade that ends at 0 (fade out, or a fade in or fade to volume
+     * with a target of 0) also keeps running and still stops the sound.
+     * Errors: invalid_argument (negative volume), invalid_handle, source_inactive (playback was cut off), OpenAL
+     * error.
+     */
     [[nodiscard]] std::expected<void, error> set_music_volume(music_handle handle, float volume);
 
-    // Sets a sound effect's pitch. Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+    /**
+     * Sets a sound effect's own pitch. Master pitch still applies on top of it. Fades don't affect it.
+     * Errors: invalid_argument (pitch not above 0), invalid_handle, source_inactive (playback was cut off), OpenAL
+     * error.
+     */
     [[nodiscard]] std::expected<void, error> set_sound_pitch(sound_handle handle, float pitch);
 
-    // Sets a music track's pitch. Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+    /**
+     * Sets a music track's own pitch. Master pitch still applies on top of it. Fades don't affect it.
+     * Errors: invalid_argument (pitch not above 0), invalid_handle, source_inactive (playback was cut off), OpenAL
+     * error.
+     */
     [[nodiscard]] std::expected<void, error> set_music_pitch(music_handle handle, float pitch);
 
     /**
