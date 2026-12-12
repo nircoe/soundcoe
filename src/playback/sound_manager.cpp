@@ -344,8 +344,10 @@ namespace soundcoe
 
             switch (type)
             {
-            case property_type::position: return source->set_position(vec);
-            case property_type::velocity: return source->set_velocity(vec);
+                case property_type::position:
+                    return source->set_position(vec);
+                case property_type::velocity:
+                    return source->set_velocity(vec);
             }
             std::unreachable();
         }
