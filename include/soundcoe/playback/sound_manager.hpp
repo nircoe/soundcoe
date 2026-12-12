@@ -91,7 +91,7 @@ namespace soundcoe
                 }
             }
 
-            [[nodiscard]] bool is_muted(bool category_mute) const;
+            [[nodiscard]] bool is_category_muted(bool category_mute) const;
             [[nodiscard]] float effective_volume(float base, float category_master, bool category_mute) const;
             void end_fade(active_audio &audio);
 

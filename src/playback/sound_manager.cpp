@@ -40,14 +40,14 @@ namespace soundcoe
             }
         } // namespace
 
-        bool sound_manager::is_muted(bool category_mute) const
+        bool sound_manager::is_category_muted(bool category_mute) const
         {
             return m_mute || category_mute;
         }
 
         float sound_manager::effective_volume(float base, float category_master, bool category_mute) const
         {
-            return is_muted(category_mute) ? 0.0f : base * m_master_volume * category_master;
+            return is_category_muted(category_mute) ? 0.0f : base * m_master_volume * category_master;
         }
 
         void sound_manager::end_fade(active_audio &audio)
@@ -68,7 +68,7 @@ namespace soundcoe
                                     r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
-            { return is_muted(m_sounds_mute) ? 0.0f : unmuted_volume(audio); };
+            { return is_category_muted(m_sounds_mute) ? 0.0f : unmuted_volume(audio); };
             update_all_audio_property(m_active_sounds, set_volume, get_base_volume, m_master_volume,
                                       m_master_sounds_volume);
         }
@@ -82,7 +82,7 @@ namespace soundcoe
                                     r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
-            { return is_muted(m_music_mute) ? 0.0f : unmuted_volume(audio); };
+            { return is_category_muted(m_music_mute) ? 0.0f : unmuted_volume(audio); };
             update_all_audio_property(m_active_music, set_volume, get_base_volume, m_master_volume,
                                       m_master_music_volume);
         }
@@ -340,15 +340,14 @@ namespace soundcoe
             if (!found) return std::unexpected(found.error());
 
             auto &source = found->second;
-            vec3 vec;
-            if (type == property_type::position || type == property_type::velocity) vec = {value, y, z};
+            const vec3 vec = {value, y, z};
 
-            if (type == property_type::position) return source->set_position(vec);
-            if (type == property_type::velocity) return source->set_velocity(vec);
-
-            return std::unexpected(error_handler::make_error(
-                error_code::invalid_argument,
-                std::format("sound_manager::{}: Internal error - Invalid property_type", method)));
+            switch (type)
+            {
+            case property_type::position: return source->set_position(vec);
+            case property_type::velocity: return source->set_velocity(vec);
+            }
+            std::unreachable();
         }
 
         std::expected<void, error> sound_manager::audio_operation(

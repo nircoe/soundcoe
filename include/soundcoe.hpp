@@ -188,7 +188,8 @@ namespace soundcoe
 
     /**
      * Sets a sound effect's own volume. Master volume and mute still apply on top of it. Cancels a running fade in
-     * or fade to volume, a fade out keeps running.
+     * or fade to volume, a fade out keeps running. A fade that ends at 0 (fade out, or a fade in or fade to volume
+     * with a target of 0) also keeps running and still stops the sound.
      * Errors: invalid_argument (negative volume), invalid_handle, source_inactive (playback was cut off), OpenAL
      * error.
      */
@@ -196,7 +197,8 @@ namespace soundcoe
 
     /**
      * Sets a music track's own volume. Master volume and mute still apply on top of it. Cancels a running fade in
-     * or fade to volume, a fade out keeps running.
+     * or fade to volume, a fade out keeps running. A fade that ends at 0 (fade out, or a fade in or fade to volume
+     * with a target of 0) also keeps running and still stops the sound.
      * Errors: invalid_argument (negative volume), invalid_handle, source_inactive (playback was cut off), OpenAL
      * error.
      */
