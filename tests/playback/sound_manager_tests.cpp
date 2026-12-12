@@ -791,6 +791,165 @@ TEST_F(SoundManagerTests, MutePlaying)
 }
 
 //==============================================================================
+//                              Mute New Audio
+//==============================================================================
+
+TEST_F(SoundManagerTests, MuteNewAudio)
+{
+    initialize_sound_manager();
+    m_sound_manager.set_master_volume(0.8f);
+    m_sound_manager.set_master_sounds_volume(0.5f);
+    m_sound_manager.set_master_music_volume(0.5f);
+    const float unmuted = 0.5f * 0.8f * 0.5f;
+
+    // Test 1: a sound played while muted is silent, unmute restores it
+    {
+        m_sound_manager.mute_all_sounds();
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 0.5f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
+
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.mute_all();
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 0.5f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
+    }
+
+    // Test 2: a 3D sound played while muted is silent
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.mute_all_sounds();
+        ASSERT_TRUE(m_sound_manager.play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3::zero(), 0.5f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
+    }
+
+    // Test 3: music played while muted is silent, unmute restores it
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.mute_all_music();
+        ASSERT_TRUE(m_sound_manager.play_music("background.wav", 0.5f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_music();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
+
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.mute_all();
+        ASSERT_TRUE(m_sound_manager.play_music("background.wav", 0.5f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
+    }
+
+    // Test 4: each mute only silences its own category
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.mute_all_sounds();
+        ASSERT_TRUE(m_sound_manager.play_music("background.wav", 0.5f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
+        m_sound_manager.unmute_all_sounds();
+
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.mute_all_music();
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 0.5f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
+        m_sound_manager.unmute_all_music();
+    }
+}
+
+//==============================================================================
+//                               Mute During Fades
+//==============================================================================
+
+TEST_F(SoundManagerTests, MuteDuringFades)
+{
+    initialize_sound_manager();
+    m_sound_manager.update();
+
+    // Test 1: fade in a sound while muted stays silent, unmute after it ends restores the target
+    {
+        m_sound_manager.mute_all_sounds();
+        ASSERT_TRUE(m_sound_manager.fade_in_sound("beep.wav", 0.2f, 0.7f, 1.0f, true));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        step_fade();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        step_fade();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+
+        wait_for_fade(0.2f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.7f);
+    }
+
+    // Test 2: fade in music while muted stays silent
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.mute_all_music();
+        ASSERT_TRUE(m_sound_manager.fade_in_music("background.wav", 5.0f, 0.7f, 1.0f, true));
+        step_fade();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        step_fade();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_music();
+    }
+
+    // Test 3: mute during a running fade, the next update keeps it silent, unmute brings it back
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.5f, 5.0f));
+        step_fade();
+        EXPECT_GT(source_value(AL_GAIN), 0.0f);
+
+        m_sound_manager.mute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        step_fade();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+
+        m_sound_manager.unmute_all_sounds();
+        step_fade();
+        EXPECT_GT(source_value(AL_GAIN), 0.0f);
+    }
+
+    // Test 4: a fade that finishes while muted, unmute gives the target volume
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.4f, 0.1f));
+        m_sound_manager.mute_all_sounds();
+        wait_for_fade(0.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+
+        m_sound_manager.unmute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.4f);
+    }
+
+    // Test 5: a fade out that finishes while muted releases the sound, gain stays 0
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ALuint source = active_source();
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 0.1f));
+        m_sound_manager.mute_all_sounds();
+        wait_for_fade(0.1f);
+
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+        float gain = -1.0f;
+        alGetSourcef(source, AL_GAIN, &gain);
+        EXPECT_FLOAT_EQ(gain, 0.0f);
+        m_sound_manager.unmute_all_sounds();
+    }
+}
+
+//==============================================================================
 //                                  3D Sound
 //==============================================================================
 
