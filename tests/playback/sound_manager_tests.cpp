@@ -898,12 +898,10 @@ TEST_F(SoundManagerTests, MuteDuringFades)
         m_sound_manager.unmute_all_music();
     }
 
-    // Test 3: mute during a running fade, the next update keeps it silent, unmute brings it back
+    // Test 3: mute during a running fade, the next update keeps it silent, unmute gives the current fade level
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
-        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
-        ASSERT_TRUE(handle);
-        ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.5f, 5.0f));
+        ASSERT_TRUE(m_sound_manager.fade_in_sound("beep.wav", 5.0f, 0.7f, 1.0f, true));
         step_fade();
         EXPECT_GT(source_value(AL_GAIN), 0.0f);
 
@@ -912,9 +910,10 @@ TEST_F(SoundManagerTests, MuteDuringFades)
         step_fade();
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
 
+        // Right after unmute, before any update, the gain is near the start of the 5s fade, not the 0.7 target
         m_sound_manager.unmute_all_sounds();
-        step_fade();
         EXPECT_GT(source_value(AL_GAIN), 0.0f);
+        EXPECT_LT(source_value(AL_GAIN), 0.35f);
     }
 
     // Test 4: a fade that finishes while muted, unmute gives the target volume

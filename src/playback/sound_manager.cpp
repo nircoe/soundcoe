@@ -20,6 +20,26 @@ namespace soundcoe
 {
     namespace internal
     {
+        namespace
+        {
+            [[nodiscard]] float fade_volume(const active_audio &audio)
+            {
+                if (audio.m_fade_elapsed >= audio.m_fade_duration) return audio.m_fade_target_volume;
+
+                float diff = audio.m_fade_target_volume - audio.m_fade_start_volume;
+                float volume = audio.m_fade_start_volume + ((audio.m_fade_elapsed / audio.m_fade_duration) * diff);
+                float min_volume = std::min(audio.m_fade_start_volume, audio.m_fade_target_volume);
+                float max_volume = std::max(audio.m_fade_start_volume, audio.m_fade_target_volume);
+                return std::clamp(volume, min_volume, max_volume);
+            }
+
+            // While fading, m_base_volume is only the fade's start or end point, so unmute reads the current level.
+            [[nodiscard]] float unmuted_volume(const active_audio &audio)
+            {
+                return audio.m_is_fading ? fade_volume(audio) : audio.m_base_volume;
+            }
+        } // namespace
+
         void sound_manager::update_all_sounds_volume()
         {
             auto set_volume = [](std::unique_ptr<sound_source> &audio, float value)
@@ -29,7 +49,7 @@ namespace soundcoe
                                     r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
-            { return (m_sounds_mute || m_mute) ? 0.0f : audio.m_base_volume; };
+            { return (m_sounds_mute || m_mute) ? 0.0f : unmuted_volume(audio); };
             update_all_audio_property(m_active_sounds, set_volume, get_base_volume, m_master_volume,
                                       m_master_sounds_volume);
         }
@@ -43,7 +63,7 @@ namespace soundcoe
                                     r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
-            { return (m_music_mute || m_mute) ? 0.0f : audio.m_base_volume; };
+            { return (m_music_mute || m_mute) ? 0.0f : unmuted_volume(audio); };
             update_all_audio_property(m_active_music, set_volume, get_base_volume, m_master_volume,
                                       m_master_music_volume);
         }
@@ -444,24 +464,10 @@ namespace soundcoe
                 }
 
                 audio.m_fade_elapsed += delta_time;
-                bool finished = false;
-                float current_volume;
-                float diff = audio.m_fade_target_volume - audio.m_fade_start_volume;
-                if (audio.m_fade_elapsed >= audio.m_fade_duration)
-                {
-                    current_volume = audio.m_fade_target_volume;
-                    finished = true;
-                }
-                else
-                    current_volume =
-                        audio.m_fade_start_volume + ((audio.m_fade_elapsed / audio.m_fade_duration) * diff);
+                bool finished = audio.m_fade_elapsed >= audio.m_fade_duration;
+                float current_volume = fade_volume(audio);
 
-                float min_volume = std::min(audio.m_fade_start_volume, audio.m_fade_target_volume);
-                float max_volume = std::max(audio.m_fade_start_volume, audio.m_fade_target_volume);
-                current_volume = std::clamp(current_volume, min_volume, max_volume);
-
-                // Only the output is zeroed. The fade itself keeps running unmuted so it ends on time and unmute
-                // restores the right volume.
+                // Only the output is zeroed. The fade keeps running so it ends on time.
                 float final_volume = muted ? 0.0f : current_volume * m_master_volume * category_multiplier;
 
                 auto source_allocation = m_resource_manager.get_source_allocation(audio.m_source_index);
