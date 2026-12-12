@@ -49,6 +49,7 @@ soundcoe::set_master_sounds_volume(0.9f);
 soundcoe::set_master_music_volume(0.4f);
 
 // Muting preserves volume levels. Sounds played or faded while muted start silent and are restored on unmute.
+// set_sound_volume and set_music_volume (and the pitch setters) keep their value across master and mute changes.
 soundcoe::mute_all();
 soundcoe::unmute_all_sounds();             // Unmute sounds only
 soundcoe::unmute_all_music();              // Unmute music only
