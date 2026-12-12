@@ -3,8 +3,8 @@
 
 #define SOUNDCOE_USE_LOGCOE @SOUNDCOE_USE_LOGCOE@
 
-#if !SOUNDCOE_USE_LOGCOE && !defined(COE_LOGCOE_STUBS)
-    #define COE_LOGCOE_STUBS
+#if !SOUNDCOE_USE_LOGCOE && !defined(LOGCOE_STUBS)
+    #define LOGCOE_STUBS
     #include <string>
     namespace logcoe
     {
