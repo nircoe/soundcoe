@@ -150,6 +150,7 @@ namespace soundcoe
                 const std::string &method,
                 float master_category_volume,
                 float master_category_pitch,
+                bool muted,
                 bool is_3d = false,
                 const vec3 &position = vec3::zero(),
                 const vec3 &velocity = vec3::zero());
@@ -157,7 +158,8 @@ namespace soundcoe
             void handle_streaming_audio();
             void handle_fade_effects(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                      float category_multiplier,
-                                     float delta_time);
+                                     float delta_time,
+                                     bool muted);
             void handle_inactive_audio(std::unordered_map<std::size_t, active_audio> &active_audio_);
 
         public:
