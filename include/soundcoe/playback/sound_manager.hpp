@@ -91,6 +91,10 @@ namespace soundcoe
                 }
             }
 
+            [[nodiscard]] bool is_muted(bool category_mute) const;
+            [[nodiscard]] float effective_volume(float base, float category_master, bool category_mute) const;
+            void end_fade(active_audio &audio);
+
             void update_all_sounds_volume();
             void update_all_music_volume();
             void update_all_volume();
@@ -119,6 +123,20 @@ namespace soundcoe
                 std::size_t handle,
                 sound_state state,
                 const std::string &method);
+
+            [[nodiscard]] std::expected<void, error> set_audio_volume(
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                std::size_t handle,
+                const std::string &method,
+                float volume,
+                float category_master,
+                bool category_mute);
+            [[nodiscard]] std::expected<void, error> set_audio_pitch(
+                std::unordered_map<std::size_t, active_audio> &active_audio_,
+                std::size_t handle,
+                const std::string &method,
+                float pitch,
+                float category_pitch);
 
             [[nodiscard]] std::expected<void, error> set_audio_property(
                 std::unordered_map<std::size_t, active_audio> &active_audio_,
@@ -150,7 +168,7 @@ namespace soundcoe
                 const std::string &method,
                 float master_category_volume,
                 float master_category_pitch,
-                bool muted,
+                bool category_mute,
                 bool is_3d = false,
                 const vec3 &position = vec3::zero(),
                 const vec3 &velocity = vec3::zero());
@@ -159,7 +177,7 @@ namespace soundcoe
             void handle_fade_effects(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                      float category_multiplier,
                                      float delta_time,
-                                     bool muted);
+                                     bool category_mute);
             void handle_inactive_audio(std::unordered_map<std::size_t, active_audio> &active_audio_);
 
         public:

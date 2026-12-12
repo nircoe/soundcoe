@@ -949,6 +949,221 @@ TEST_F(SoundManagerTests, MuteDuringFades)
 }
 
 //==============================================================================
+//                            Setters Keep The Base
+//==============================================================================
+
+TEST_F(SoundManagerTests, SetterVolumeAndPitch)
+{
+    initialize_sound_manager();
+    m_sound_manager.update();
+    m_sound_manager.set_master_volume(0.8f);
+    m_sound_manager.set_master_sounds_volume(0.5f);
+    m_sound_manager.set_master_music_volume(0.5f);
+    m_sound_manager.set_master_pitch(1.2f);
+    m_sound_manager.set_master_sounds_pitch(0.9f);
+    m_sound_manager.set_master_music_pitch(0.9f);
+
+    // Test 1: a volume set on a sound is kept when the master volume or the mute changes
+    {
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.set_sound_volume(*handle, 0.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+
+        m_sound_manager.set_master_volume(0.6f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.5f);
+        m_sound_manager.set_master_sounds_volume(0.7f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.7f);
+
+        m_sound_manager.mute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.7f);
+        m_sound_manager.set_master_volume(0.8f);
+        m_sound_manager.set_master_sounds_volume(0.5f);
+    }
+
+    // Test 2: a volume set on music is kept when the master volume or the mute changes
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_music("background.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.set_music_volume(*handle, 0.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+
+        m_sound_manager.set_master_volume(0.6f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.5f);
+        m_sound_manager.set_master_music_volume(0.7f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.7f);
+
+        m_sound_manager.mute_all_music();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_music();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.6f * 0.7f);
+        m_sound_manager.set_master_volume(0.8f);
+        m_sound_manager.set_master_music_volume(0.5f);
+    }
+
+    // Test 3: a pitch set on a sound is kept when the master pitch changes
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.set_sound_pitch(*handle, 1.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 1.2f * 0.9f);
+
+        m_sound_manager.set_master_pitch(0.8f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 0.9f);
+        m_sound_manager.set_master_sounds_pitch(1.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 1.1f);
+        m_sound_manager.set_master_pitch(1.2f);
+        m_sound_manager.set_master_sounds_pitch(0.9f);
+    }
+
+    // Test 4: a pitch set on music is kept when the master pitch changes
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_music("background.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.set_music_pitch(*handle, 1.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 1.2f * 0.9f);
+
+        m_sound_manager.set_master_pitch(0.8f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 0.9f);
+        m_sound_manager.set_master_music_pitch(1.1f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 0.8f * 1.1f);
+        m_sound_manager.set_master_pitch(1.2f);
+        m_sound_manager.set_master_music_pitch(0.9f);
+    }
+
+    // Test 5: a volume set while muted stays silent, unmute restores it
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto sound = m_sound_manager.play_sound("beep.wav", 0.2f, 1.0f, true);
+        ASSERT_TRUE(sound);
+
+        m_sound_manager.mute_all();
+        ASSERT_TRUE(m_sound_manager.set_sound_volume(*sound, 1.0f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 1.0f * 0.8f * 0.5f);
+
+        m_sound_manager.mute_all_sounds();
+        ASSERT_TRUE(m_sound_manager.set_sound_volume(*sound, 0.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
+        m_sound_manager.unmute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+    }
+
+    // Test 6: a mute of the other category does not silence the setter, a pitch set while muted still applies
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto sound = m_sound_manager.play_sound("beep.wav", 0.2f, 1.0f, true);
+        ASSERT_TRUE(sound);
+
+        m_sound_manager.mute_all_music();
+        ASSERT_TRUE(m_sound_manager.set_sound_volume(*sound, 1.0f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 1.0f * 0.8f * 0.5f);
+        m_sound_manager.unmute_all_music();
+
+        m_sound_manager.mute_all();
+        ASSERT_TRUE(m_sound_manager.set_sound_pitch(*sound, 1.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 1.2f * 0.9f);
+        m_sound_manager.unmute_all();
+    }
+
+    // Test 7: a rejected value leaves the base unchanged, also while muted
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto sound = m_sound_manager.play_sound("beep.wav", 0.5f, 1.5f, true);
+        ASSERT_TRUE(sound);
+
+        m_sound_manager.mute_all();
+        auto bad_volume = m_sound_manager.set_sound_volume(*sound, -1.0f);
+        ASSERT_FALSE(bad_volume);
+        EXPECT_EQ(bad_volume.error().code, error_code::invalid_argument);
+        auto bad_pitch = m_sound_manager.set_sound_pitch(*sound, 0.0f);
+        ASSERT_FALSE(bad_pitch);
+        EXPECT_EQ(bad_pitch.error().code, error_code::invalid_argument);
+        m_sound_manager.unmute_all();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 1.2f * 0.9f);
+
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto music = m_sound_manager.play_music("background.wav", 0.5f, 1.5f, true);
+        ASSERT_TRUE(music);
+        EXPECT_EQ(m_sound_manager.set_music_volume(*music, -1.0f).error().code, error_code::invalid_argument);
+        EXPECT_EQ(m_sound_manager.set_music_pitch(*music, 0.0f).error().code, error_code::invalid_argument);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f * 0.8f * 0.5f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f * 1.2f * 0.9f);
+    }
+}
+
+//==============================================================================
+//                            Setters During Fades
+//==============================================================================
+
+TEST_F(SoundManagerTests, SetterDuringFades)
+{
+    initialize_sound_manager();
+    m_sound_manager.update();
+
+    // Test 1: a volume set during a fade in cancels it
+    {
+        auto handle = m_sound_manager.fade_in_sound("beep.wav", 5.0f, 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        step_fade();
+        ASSERT_TRUE(m_sound_manager.set_sound_volume(*handle, 0.6f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.6f);
+        step_fade();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.6f);
+    }
+
+    // Test 2: a volume set during a fade to a volume cancels it
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.8f, 5.0f));
+        step_fade();
+        ASSERT_TRUE(m_sound_manager.set_sound_volume(*handle, 0.3f));
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.3f);
+        step_fade();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.3f);
+    }
+
+    // Test 3: a volume set during a fade out keeps the fade running, the sound still stops
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 0.2f));
+        step_fade();
+        ASSERT_TRUE(m_sound_manager.set_sound_volume(*handle, 0.6f));
+        step_fade();
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+        EXPECT_LT(source_value(AL_GAIN), 0.6f);
+
+        wait_for_fade(0.2f);
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+
+    // Test 4: a pitch set during a fade changes the pitch only, the fade finishes unchanged
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.4f, 0.2f));
+        ASSERT_TRUE(m_sound_manager.set_sound_pitch(*handle, 1.5f));
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f);
+
+        wait_for_fade(0.2f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.4f);
+        EXPECT_FLOAT_EQ(source_value(AL_PITCH), 1.5f);
+    }
+}
+
+//==============================================================================
 //                                  3D Sound
 //==============================================================================
 
