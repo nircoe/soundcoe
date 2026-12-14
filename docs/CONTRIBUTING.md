@@ -34,7 +34,8 @@ soundcoe/
 
 ## Continuous Integration
 
-- CI runs on pushes and pull requests to main (drafts are skipped). All builds are Release.
+- CI runs on pushes and pull requests to main (drafts are skipped).
+  All builds are Release except the coverage job, which is Debug.
 - Linux builds with GCC and Clang, Windows with MSVC and MinGW, macOS with Clang.
 - Linux and Windows run the full suite headlessly with `-DSOUNDCOE_ONLY_NULL_BACKEND=ON` and `ALSOFT_DRIVERS=null`,
   because OpenAL-Soft skips the null backend by default.
@@ -42,9 +43,23 @@ soundcoe/
 - The Linux Clang job builds with libc++ (installed in `ci-linux.yml`), because libstdc++'s `<expected>` is incompatible
   with Clang.
 - A Format check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
+- A Coverage job (Linux GCC) reports test coverage, see below.
 - Web is build-only. Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
 
 The null backend has no audible output, so verify playback locally.
+
+### Coverage
+
+The Linux coverage job builds with GCC Debug and `--coverage`, runs `soundcoe_tests` on the null backend, and reports
+with `gcovr`. It covers `src/` and `include/` only. The job fails below a floor for lines, functions and branches.
+The floor sits just under the numbers from the first run and can be raised later.
+
+- The job summary has a per-file table of line, function and branch coverage.
+- The full HTML report is one file with per-line detail and opens in the browser.
+- On PRs from this repo, a comment shows the totals and links the report. It updates in place on each push.
+  PRs from forks and from Dependabot get no comment, their token is read-only.
+
+Check that the lines you add or change are covered by your tests, or say why not in the PR.
 
 ## Making Changes
 
