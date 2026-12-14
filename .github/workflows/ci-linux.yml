@@ -133,7 +133,7 @@ jobs:
         status=0
         gcovr --root . --object-directory build \
           --filter 'src/' --filter 'include/' --exclude-throw-branches \
-          --fail-under-line 0 --fail-under-function 0 --fail-under-branch 0 \
+          --fail-under-line 74 --fail-under-function 70 --fail-under-branch 62 \
           --markdown coverage.md --markdown-summary summary.md \
           --markdown-title "soundcoe Code Coverage Report" \
           --html-details coverage.html --html-single-page \
