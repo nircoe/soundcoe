@@ -13,6 +13,7 @@ int print_help()
     std::cout << "  --test=SUITE.TEST Run only the specified test" << std::endl;
     std::cout << std::endl;
     std::cout << "Available test suites:" << std::endl;
+    std::cout << "  PublicApiTests       - public free function tests" << std::endl;
     std::cout << "  AudioContextTests    - AudioContext singleton and initialization tests" << std::endl;
     std::cout << "  AudioContextFailureTests - AudioContext failure path tests" << std::endl;
     std::cout << "  ErrorHandlerTests    - ErrorHandler functionality tests" << std::endl;

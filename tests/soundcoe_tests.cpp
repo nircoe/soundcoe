@@ -1,0 +1,486 @@
+#include <soundcoe.hpp>
+#include <soundcoe/playback/sound_manager.hpp>
+#include <gtest/gtest.h>
+#include <utils/test_audio_files.hpp>
+#include <chrono>
+#include <cstddef>
+#include <thread>
+
+using namespace soundcoe;
+
+namespace
+{
+    constexpr std::size_t BAD_HANDLE = 999999;
+
+    void expect_vec3_near(const vec3 &actual, const vec3 &expected)
+    {
+        EXPECT_NEAR(actual.x, expected.x, 1e-5f);
+        EXPECT_NEAR(actual.y, expected.y, 1e-5f);
+        EXPECT_NEAR(actual.z, expected.z, 1e-5f);
+    }
+} // namespace
+
+//==============================================================================
+//                PublicApiTests - public free function tests
+//==============================================================================
+
+class PublicApiTests : public ::testing::Test
+{
+protected:
+    void SetUp() override { test_audio_files::create_test_files(); }
+
+    void TearDown() override
+    {
+        shutdown();
+        test_audio_files::cleanup();
+    }
+
+    static void initialize_soundcoe() { ASSERT_TRUE(initialize(test_audio_files::s_test_root_dir.string(), 8, 32)); }
+
+    static void step()
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        update();
+    }
+};
+
+//==============================================================================
+//                                  Lifecycle
+//==============================================================================
+
+TEST_F(PublicApiTests, Lifecycle)
+{
+    // Test 1: not initialized yet
+    {
+        EXPECT_FALSE(is_initialized());
+        EXPECT_FALSE(initialize("").has_value());
+        EXPECT_FALSE(is_initialized());
+    }
+
+    // Test 2: initialize with separate arguments
+    {
+        ASSERT_TRUE(initialize(test_audio_files::s_test_root_dir.string(), 8, 32, "sfx", "music", LogLevel::ERROR));
+        EXPECT_TRUE(is_initialized());
+        shutdown();
+        EXPECT_FALSE(is_initialized());
+    }
+
+    // Test 3: initialize with an init_config
+    {
+        init_config config;
+        config.audio_root_directory = test_audio_files::s_test_root_dir.string();
+        config.max_sources = 4;
+        config.max_cache_size_mb = 16;
+
+        ASSERT_TRUE(initialize(config));
+        EXPECT_TRUE(is_initialized());
+    }
+
+    // Test 4: scenes
+    {
+        EXPECT_TRUE(is_scene_loaded("general"));
+        EXPECT_FALSE(is_scene_loaded("scene1"));
+
+        EXPECT_TRUE(preload_scene("scene1"));
+        EXPECT_TRUE(is_scene_loaded("scene1"));
+
+        EXPECT_TRUE(unload_scene("scene1"));
+        EXPECT_FALSE(is_scene_loaded("scene1"));
+
+        EXPECT_FALSE(preload_scene("nonexistent").has_value());
+    }
+}
+
+//==============================================================================
+//                                  Playing
+//==============================================================================
+
+TEST_F(PublicApiTests, Playing)
+{
+    initialize_soundcoe();
+
+    // Test 1: play a sound
+    {
+        auto handle = play_sound("beep.wav", 0.5f, 1.0f, false, sound_priority::high);
+        ASSERT_TRUE(handle);
+        EXPECT_TRUE(is_handle_valid(*handle));
+        EXPECT_EQ(get_active_sounds_count(), 1);
+
+        step();
+        auto playing = is_sound_playing(*handle);
+        ASSERT_TRUE(playing);
+        EXPECT_TRUE(*playing);
+
+        auto paused = is_sound_paused(*handle);
+        ASSERT_TRUE(paused);
+        EXPECT_FALSE(*paused);
+
+        auto stopped = is_sound_stopped(*handle);
+        ASSERT_TRUE(stopped);
+        EXPECT_FALSE(*stopped);
+    }
+
+    // Test 2: play a 3D sound
+    {
+        auto handle = play_sound3d("click.wav", vec3(1.0f, 2.0f, 3.0f), vec3(0.1f, 0.2f, 0.3f));
+        ASSERT_TRUE(handle);
+        EXPECT_EQ(get_active_sounds_count(), 2);
+    }
+
+    // Test 3: play music
+    {
+        auto handle = play_music("background.wav", 0.5f, 1.0f, true, sound_priority::critical);
+        ASSERT_TRUE(handle);
+        EXPECT_TRUE(is_handle_valid(*handle));
+        EXPECT_EQ(get_active_music_count(), 1);
+
+        step();
+        auto playing = is_music_playing(*handle);
+        ASSERT_TRUE(playing);
+        EXPECT_TRUE(*playing);
+
+        auto paused = is_music_paused(*handle);
+        ASSERT_TRUE(paused);
+        EXPECT_FALSE(*paused);
+
+        auto stopped = is_music_stopped(*handle);
+        ASSERT_TRUE(stopped);
+        EXPECT_FALSE(*stopped);
+    }
+
+    // Test 4: missing files fail
+    {
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_FALSE(play_sound3d("missing.wav", vec3::zero()).has_value());
+        EXPECT_FALSE(play_music("missing.wav").has_value());
+    }
+
+    // Test 5: bad handles
+    {
+        EXPECT_FALSE(is_handle_valid(INVALID_SOUND_HANDLE));
+        EXPECT_FALSE(is_handle_valid(INVALID_MUSIC_HANDLE));
+        EXPECT_TRUE(is_handle_valid(BAD_HANDLE));
+        EXPECT_FALSE(is_sound_playing(BAD_HANDLE).has_value());
+        EXPECT_FALSE(is_music_playing(BAD_HANDLE).has_value());
+        EXPECT_FALSE(is_sound_paused(BAD_HANDLE).has_value());
+        EXPECT_FALSE(is_music_paused(BAD_HANDLE).has_value());
+        EXPECT_FALSE(is_sound_stopped(BAD_HANDLE).has_value());
+        EXPECT_FALSE(is_music_stopped(BAD_HANDLE).has_value());
+    }
+}
+
+//==============================================================================
+//                          Pause, Resume and Stop
+//==============================================================================
+
+TEST_F(PublicApiTests, PauseResumeStop)
+{
+    initialize_soundcoe();
+
+    auto sound = play_sound("beep.wav");
+    auto music = play_music("background.wav");
+    ASSERT_TRUE(sound);
+    ASSERT_TRUE(music);
+    step();
+
+    // Test 1: pause and resume one sound
+    {
+        EXPECT_TRUE(pause_sound(*sound));
+        auto paused = is_sound_paused(*sound);
+        ASSERT_TRUE(paused);
+        EXPECT_TRUE(*paused);
+
+        EXPECT_TRUE(resume_sound(*sound));
+        paused = is_sound_paused(*sound);
+        ASSERT_TRUE(paused);
+        EXPECT_FALSE(*paused);
+    }
+
+    // Test 2: pause and resume one music track
+    {
+        EXPECT_TRUE(pause_music(*music));
+        auto paused = is_music_paused(*music);
+        ASSERT_TRUE(paused);
+        EXPECT_TRUE(*paused);
+
+        EXPECT_TRUE(resume_music(*music));
+        paused = is_music_paused(*music);
+        ASSERT_TRUE(paused);
+        EXPECT_FALSE(*paused);
+    }
+
+    // Test 3: pause and resume in bulk
+    {
+        pause_all_sounds();
+        EXPECT_TRUE(*is_sound_paused(*sound));
+        EXPECT_FALSE(*is_music_paused(*music));
+
+        resume_all_sounds();
+        EXPECT_FALSE(*is_sound_paused(*sound));
+
+        pause_all_music();
+        EXPECT_TRUE(*is_music_paused(*music));
+
+        resume_all_music();
+        EXPECT_FALSE(*is_music_paused(*music));
+
+        pause_all();
+        EXPECT_TRUE(*is_sound_paused(*sound));
+        EXPECT_TRUE(*is_music_paused(*music));
+
+        resume_all();
+        EXPECT_FALSE(*is_sound_paused(*sound));
+        EXPECT_FALSE(*is_music_paused(*music));
+    }
+
+    // Test 4: stop one sound and one music track
+    {
+        EXPECT_TRUE(stop_sound(*sound));
+        EXPECT_TRUE(stop_music(*music));
+        EXPECT_EQ(get_active_sounds_count(), 0);
+        EXPECT_EQ(get_active_music_count(), 0);
+    }
+
+    // Test 5: stop in bulk
+    {
+        auto sound2 = play_sound("click.wav");
+        auto music2 = play_music("background.wav");
+        ASSERT_TRUE(sound2);
+        ASSERT_TRUE(music2);
+
+        stop_all_sounds();
+        EXPECT_EQ(get_active_sounds_count(), 0);
+        EXPECT_EQ(get_active_music_count(), 1);
+
+        stop_all_music();
+        EXPECT_EQ(get_active_music_count(), 0);
+
+        auto sound3 = play_sound("beep.wav");
+        auto music3 = play_music("background.wav");
+        ASSERT_TRUE(sound3);
+        ASSERT_TRUE(music3);
+
+        stop_all();
+        EXPECT_EQ(get_active_sounds_count(), 0);
+        EXPECT_EQ(get_active_music_count(), 0);
+    }
+
+    // Test 6: bad handles
+    {
+        EXPECT_FALSE(pause_sound(BAD_HANDLE).has_value());
+        EXPECT_FALSE(pause_music(BAD_HANDLE).has_value());
+        EXPECT_FALSE(resume_sound(BAD_HANDLE).has_value());
+        EXPECT_FALSE(resume_music(BAD_HANDLE).has_value());
+        EXPECT_FALSE(stop_sound(BAD_HANDLE).has_value());
+        EXPECT_FALSE(stop_music(BAD_HANDLE).has_value());
+    }
+}
+
+//==============================================================================
+//                              Volume, Pitch and 3D
+//==============================================================================
+
+TEST_F(PublicApiTests, Setters)
+{
+    initialize_soundcoe();
+
+    auto sound = play_sound3d("beep.wav", vec3::zero());
+    auto music = play_music("background.wav");
+    ASSERT_TRUE(sound);
+    ASSERT_TRUE(music);
+
+    // Test 1: set volume and pitch
+    {
+        EXPECT_TRUE(set_sound_volume(*sound, 0.5f));
+        EXPECT_TRUE(set_music_volume(*music, 0.4f));
+        EXPECT_TRUE(set_sound_pitch(*sound, 1.5f));
+        EXPECT_TRUE(set_music_pitch(*music, 0.8f));
+    }
+
+    // Test 2: set position and velocity
+    {
+        EXPECT_TRUE(set_sound_position(*sound, vec3(1.0f, 2.0f, 3.0f)));
+        EXPECT_TRUE(set_sound_velocity(*sound, vec3(0.1f, 0.2f, 0.3f)));
+    }
+
+    // Test 3: bad handles
+    {
+        EXPECT_FALSE(set_sound_volume(BAD_HANDLE, 0.5f).has_value());
+        EXPECT_FALSE(set_music_volume(BAD_HANDLE, 0.5f).has_value());
+        EXPECT_FALSE(set_sound_pitch(BAD_HANDLE, 1.0f).has_value());
+        EXPECT_FALSE(set_music_pitch(BAD_HANDLE, 1.0f).has_value());
+        EXPECT_FALSE(set_sound_position(BAD_HANDLE, vec3::zero()).has_value());
+        EXPECT_FALSE(set_sound_velocity(BAD_HANDLE, vec3::zero()).has_value());
+    }
+}
+
+//==============================================================================
+//                                    Fades
+//==============================================================================
+
+TEST_F(PublicApiTests, Fades)
+{
+    initialize_soundcoe();
+
+    // Test 1: fade in a sound and a music track
+    {
+        auto sound = fade_in_sound("beep.wav", 0.2f, 0.8f, 1.0f, false, sound_priority::low);
+        auto music = fade_in_music("background.wav", 0.2f, 0.8f, 1.0f, true, sound_priority::critical);
+        ASSERT_TRUE(sound);
+        ASSERT_TRUE(music);
+        step();
+        EXPECT_EQ(get_active_sounds_count(), 1);
+        EXPECT_EQ(get_active_music_count(), 1);
+    }
+
+    // Test 2: fade to a volume
+    {
+        auto sound = play_sound("click.wav");
+        auto music = play_music("background.wav");
+        ASSERT_TRUE(sound);
+        ASSERT_TRUE(music);
+
+        EXPECT_TRUE(fade_to_volume_sound(*sound, 0.3f, 0.2f));
+        EXPECT_TRUE(fade_to_volume_music(*music, 0.3f, 0.2f));
+        step();
+    }
+
+    // Test 3: fade out
+    {
+        auto sound = play_sound("click.wav");
+        auto music = play_music("background.wav");
+        ASSERT_TRUE(sound);
+        ASSERT_TRUE(music);
+
+        EXPECT_TRUE(fade_out_sound(*sound, 0.1f));
+        EXPECT_TRUE(fade_out_music(*music, 0.1f));
+        step();
+    }
+
+    // Test 4: bad input
+    {
+        EXPECT_FALSE(fade_in_sound("missing.wav", 0.2f).has_value());
+        EXPECT_FALSE(fade_in_music("missing.wav", 0.2f).has_value());
+        EXPECT_FALSE(fade_out_sound(BAD_HANDLE, 0.2f).has_value());
+        EXPECT_FALSE(fade_out_music(BAD_HANDLE, 0.2f).has_value());
+        EXPECT_FALSE(fade_to_volume_sound(BAD_HANDLE, 0.5f, 0.2f).has_value());
+        EXPECT_FALSE(fade_to_volume_music(BAD_HANDLE, 0.5f, 0.2f).has_value());
+    }
+}
+
+//==============================================================================
+//                              Master Volume and Pitch
+//==============================================================================
+
+TEST_F(PublicApiTests, MasterControls)
+{
+    initialize_soundcoe();
+
+    // Test 1: master volumes
+    {
+        set_master_volume(0.8f);
+        set_master_sounds_volume(0.6f);
+        set_master_music_volume(0.4f);
+
+        EXPECT_NEAR(get_master_volume(), 0.8f, 1e-5f);
+        EXPECT_NEAR(get_master_sounds_volume(), 0.6f, 1e-5f);
+        EXPECT_NEAR(get_master_music_volume(), 0.4f, 1e-5f);
+    }
+
+    // Test 2: master pitches
+    {
+        set_master_pitch(1.2f);
+        set_master_sounds_pitch(0.9f);
+        set_master_music_pitch(1.1f);
+
+        EXPECT_NEAR(get_master_pitch(), 1.2f, 1e-5f);
+        EXPECT_NEAR(get_master_sounds_pitch(), 0.9f, 1e-5f);
+        EXPECT_NEAR(get_master_music_pitch(), 1.1f, 1e-5f);
+    }
+}
+
+//==============================================================================
+//                                    Mute
+//==============================================================================
+
+TEST_F(PublicApiTests, Mute)
+{
+    initialize_soundcoe();
+
+    // Test 1: mute and unmute sounds
+    {
+        EXPECT_FALSE(is_sounds_muted());
+        mute_all_sounds();
+        EXPECT_TRUE(is_sounds_muted());
+        EXPECT_FALSE(is_music_muted());
+        unmute_all_sounds();
+        EXPECT_FALSE(is_sounds_muted());
+    }
+
+    // Test 2: mute and unmute music
+    {
+        mute_all_music();
+        EXPECT_TRUE(is_music_muted());
+        EXPECT_FALSE(is_sounds_muted());
+        unmute_all_music();
+        EXPECT_FALSE(is_music_muted());
+    }
+
+    // Test 3: mute and unmute everything
+    {
+        EXPECT_FALSE(is_muted());
+        mute_all();
+        EXPECT_TRUE(is_muted());
+        unmute_all();
+        EXPECT_FALSE(is_muted());
+        EXPECT_FALSE(is_sounds_muted());
+        EXPECT_FALSE(is_music_muted());
+    }
+}
+
+//==============================================================================
+//                                   Listener
+//==============================================================================
+
+TEST_F(PublicApiTests, Listener)
+{
+    initialize_soundcoe();
+
+    // Test 1: update the whole listener
+    {
+        vec3 position(1.0f, 2.0f, 3.0f);
+        vec3 velocity(0.1f, 0.2f, 0.3f);
+        vec3 forward(1.0f, 0.0f, 0.0f);
+        vec3 up(0.0f, 0.0f, 1.0f);
+
+        ASSERT_TRUE(update_listener(position, velocity, forward, up));
+        expect_vec3_near(get_listener_position(), position);
+        expect_vec3_near(get_listener_velocity(), velocity);
+        expect_vec3_near(get_listener_forward(), forward);
+        expect_vec3_near(get_listener_up(), up);
+    }
+
+    // Test 2: update with the default up
+    {
+        ASSERT_TRUE(update_listener(vec3::zero(), vec3::zero(), vec3(0.0f, 0.0f, -1.0f)));
+        expect_vec3_near(get_listener_up(), vec3::up());
+    }
+
+    // Test 3: set each part
+    {
+        vec3 position(4.0f, 5.0f, 6.0f);
+        vec3 velocity(0.4f, 0.5f, 0.6f);
+        vec3 forward(0.0f, 1.0f, 0.0f);
+        vec3 up(1.0f, 0.0f, 0.0f);
+
+        EXPECT_TRUE(set_listener_position(position));
+        EXPECT_TRUE(set_listener_velocity(velocity));
+        EXPECT_TRUE(set_listener_forward(forward));
+        EXPECT_TRUE(set_listener_up(up));
+
+        expect_vec3_near(get_listener_position(), position);
+        expect_vec3_near(get_listener_velocity(), velocity);
+        expect_vec3_near(get_listener_forward(), forward);
+        expect_vec3_near(get_listener_up(), up);
+    }
+}

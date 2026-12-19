@@ -5,6 +5,7 @@ soundcoe_ignore_external_warnings(gmock_main)
 
 add_executable(soundcoe_tests
     main.cpp
+    soundcoe_tests.cpp
     core/audio_context_tests.cpp
     core/error_handler_tests.cpp
     core/error_tests.cpp
