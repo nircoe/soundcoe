@@ -72,6 +72,11 @@ public:
         s_files_created = true;
     }
 
+    static void create_sized_wav_file(const std::filesystem::path &file_path, std::uint32_t data_size)
+    {
+        create_wav_file(file_path, data_size);
+    }
+
     static void cleanup()
     {
         if (!s_files_created) return;
@@ -88,13 +93,13 @@ private:
         file.write(reinterpret_cast<const char *>(bytes.data()), N);
     }
 
-    static void create_wav_file(const std::filesystem::path &file_path)
+    static void create_wav_file(const std::filesystem::path &file_path, std::uint32_t data_size = 88200)
     {
         std::ofstream file(file_path, std::ios::binary);
 
         // WAV header (44 bytes)
         file.write("RIFF", 4);
-        std::uint32_t file_size = 36 + 88200; // Header + data
+        std::uint32_t file_size = 36 + data_size; // Header + data
         file.write(reinterpret_cast<const char *>(&file_size), 4);
         file.write("WAVE", 4);
 
@@ -117,7 +122,7 @@ private:
 
         // Data chunk
         file.write("data", 4);
-        std::uint32_t data_size = 88200; // ~1 second at 44100 Hz, 16-bit, mono
+        // Default is ~1 second at 44100 Hz, 16-bit, mono
         file.write(reinterpret_cast<const char *>(&data_size), 4);
 
         // Simple sine wave data

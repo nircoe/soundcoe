@@ -1,6 +1,7 @@
 set(sources
     core/audio_context.cpp
     core/error_handler.cpp
+    core/fail_point.cpp
     resources/audio_data.cpp
     resources/sound_buffer.cpp
     resources/sound_source.cpp
