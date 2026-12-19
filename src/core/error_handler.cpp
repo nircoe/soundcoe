@@ -1,4 +1,5 @@
 #include <soundcoe/core/error_handler.hpp>
+#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe_config.hpp>
 #include <format>
 
@@ -48,7 +49,7 @@ namespace soundcoe
 
             std::expected<void, error> check_openal_error(const std::string &operation)
             {
-                ALenum al_error = alGetError();
+                ALenum al_error = should_fail(fail_point::al_get_error) ? AL_INVALID_OPERATION : alGetError();
                 if (al_error == AL_NO_ERROR) return {};
 
                 return std::unexpected(
@@ -84,7 +85,7 @@ namespace soundcoe
 
             std::expected<void, error> check_alc_error(ALCdevice *device, const std::string &operation)
             {
-                ALCenum alc_error = alcGetError(device);
+                ALCenum alc_error = should_fail(fail_point::alc_get_error) ? ALC_INVALID_VALUE : alcGetError(device);
                 if (alc_error == ALC_NO_ERROR) return {};
 
                 return std::unexpected(

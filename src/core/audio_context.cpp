@@ -1,5 +1,6 @@
 #include <soundcoe/core/audio_context.hpp>
 #include <soundcoe/core/error_handler.hpp>
+#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe_config.hpp>
 #include <format>
 
@@ -58,7 +59,9 @@ namespace soundcoe
             {
                 logcoe::debug("audio_context::initialize: Initializing ALCdevice: " +
                               (device_name.empty() ? "default" : device_name));
-                m_device = alcOpenDevice(device_name.empty() ? nullptr : device_name.c_str());
+                m_device = should_fail(fail_point::alc_open_device)
+                               ? nullptr
+                               : alcOpenDevice(device_name.empty() ? nullptr : device_name.c_str());
                 if (!m_device)
                     return std::unexpected(alc_failure(
                         nullptr, "Open Audio Device: \"" + (device_name.empty() ? "default" : device_name) + "\""));
@@ -67,7 +70,7 @@ namespace soundcoe
             if (!context_created)
             {
                 logcoe::info("audio_context::initialize: Initializing audio_context");
-                m_context = alcCreateContext(m_device, nullptr);
+                m_context = should_fail(fail_point::alc_create_context) ? nullptr : alcCreateContext(m_device, nullptr);
                 if (!m_context)
                 {
                     auto err = alc_failure(m_device, "Create Audio Context");
@@ -78,7 +81,7 @@ namespace soundcoe
             }
 
             logcoe::debug("audio_context::initialize: Make audio_context current");
-            if (!alcMakeContextCurrent(m_context))
+            if (!alcMakeContextCurrent(m_context) || should_fail(fail_point::alc_make_context_current))
             {
                 auto err = alc_failure(m_device, "Make Context Current");
                 alcDestroyContext(m_context);
@@ -103,7 +106,7 @@ namespace soundcoe
 
             std::expected<void, error> result;
 
-            if (!alcMakeContextCurrent(nullptr))
+            if (!alcMakeContextCurrent(nullptr) || should_fail(fail_point::alc_make_context_current))
                 result = std::unexpected(alc_failure(m_device, "Make Context Current NULL"));
             else
                 logcoe::debug("audio_context::shutdown: Make Context Current NULL succeed");
@@ -122,7 +125,7 @@ namespace soundcoe
 
             if (m_device)
             {
-                if (!alcCloseDevice(m_device))
+                if (!alcCloseDevice(m_device) || should_fail(fail_point::alc_close_device))
                 {
                     auto err = alc_failure(m_device, "Close Device");
                     if (result) result = std::unexpected(err);
