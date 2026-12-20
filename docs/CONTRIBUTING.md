@@ -21,7 +21,7 @@ soundcoe/
 ├── include/
 │   ├── soundcoe.hpp                # Public black box API
 │   └── soundcoe/
-│       ├── core/                   # audio_context, error, error_handler, types
+│       ├── core/                   # audio_context, error, error_handler, fail_point, types
 │       ├── resources/              # resource_manager, sound_buffer, sound_source
 │       ├── utils/                  # Math utilities
 │       └── playback/               # sound_manager singleton
@@ -104,6 +104,12 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 ### Testing Guidelines
 - Tests mirror the header layout: `tests/<dir>/<name>_tests.cpp` for `include/soundcoe/<dir>/<name>.hpp`
 - Ensure thread safety tests pass for concurrent operations
+- To test an OpenAL or ALC failure, use a fail point (`core/fail_point.hpp`). It exists only when
+  `SOUNDCOE_BUILD_TESTS=ON`, and `should_fail(point)` is always false otherwise
+- In a test, arm a point with `fail_point_guard` from `tests/utils/test_fail_points.hpp`. It fails the nth call to that
+  point once and disarms on scope exit
+- `sweep_fail_point` runs a scenario with the point armed for call 1, 2, 3 and so on, so every call site is covered
+- To cover a new OpenAL call, add a `fail_point` entry and check `should_fail` next to the call
 
 ### Commit Messages
 
