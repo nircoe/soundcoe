@@ -115,7 +115,7 @@ public:
         file.write(reinterpret_cast<const char *>(&sample_rate), 4);
         std::uint32_t byte_rate = sample_rate * num_channels * (bits_per_sample / 8);
         file.write(reinterpret_cast<const char *>(&byte_rate), 4);
-        std::uint16_t block_align = num_channels * (bits_per_sample / 8);
+        std::uint16_t block_align = static_cast<std::uint16_t>(num_channels * (bits_per_sample / 8));
         file.write(reinterpret_cast<const char *>(&block_align), 2);
         file.write(reinterpret_cast<const char *>(&bits_per_sample), 2);
 

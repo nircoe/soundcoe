@@ -237,7 +237,7 @@ TEST_F(AudioContextFailureTests, ShutdownFailures)
 
 TEST_F(AudioContextFailureTests, SweepEveryPoint)
 {
-    // Test 1: every ALC call reachable from initialize and shutdown fails cleanly and leaves a usable context
+    // Test 1: failing any ALC call reachable from initialize and shutdown is reported, and a new initialize still works
     {
         const fail_point points[] = {
             fail_point::alc_open_device,  fail_point::alc_create_context, fail_point::alc_make_context_current,

@@ -1648,7 +1648,7 @@ TEST_F(SoundManagerTests, ControlFailures)
         EXPECT_NEAR(m_sound_manager.get_master_music_pitch(), 0.5f, 1e-5f);
     }
 
-    // Test 3: a failed listener write keeps the old value, whichever call fails
+    // Test 3: update_listener reports a failure at each call, a failed velocity or forward write keeps the old value
     {
         const vec3 position(1.0f, 2.0f, 3.0f);
         const vec3 velocity(4.0f, 5.0f, 6.0f);

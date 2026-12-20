@@ -126,9 +126,11 @@ namespace soundcoe
 
             if (m_device)
             {
-                if (!alcCloseDevice(m_device) || should_fail(fail_point::alc_close_device))
+                const bool closed = alcCloseDevice(m_device);
+                if (!closed || should_fail(fail_point::alc_close_device))
                 {
-                    auto err = alc_failure(m_device, "Close Device");
+                    // A closed device can't be queried for its error
+                    auto err = alc_failure(closed ? nullptr : m_device, "Close Device");
                     if (result) result = std::unexpected(err);
                 }
                 else
