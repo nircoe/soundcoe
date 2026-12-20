@@ -1,11 +1,14 @@
+#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/sound_manager.hpp>
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <utils/test_fail_points.hpp>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <initializer_list>
 #include <thread>
@@ -1445,6 +1448,391 @@ TEST_F(SoundManagerTests, PlaybackControlErrors)
         auto r = m_sound_manager.is_sound_playing(*handle);
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::invalid_handle);
+    }
+}
+
+//==============================================================================
+//                                Invalid States
+//==============================================================================
+
+TEST_F(SoundManagerTests, InvalidStates)
+{
+    initialize_sound_manager();
+
+    // Test 1: fading a paused sound
+    {
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.pause_sound(*handle));
+
+        auto to_volume = m_sound_manager.fade_to_volume_sound(*handle, 0.5f, 1.0f);
+        ASSERT_FALSE(to_volume);
+        EXPECT_EQ(to_volume.error().code, error_code::invalid_state);
+
+        auto out = m_sound_manager.fade_out_sound(*handle, 1.0f);
+        ASSERT_FALSE(out);
+        EXPECT_EQ(out.error().code, error_code::invalid_state);
+
+        ASSERT_TRUE(m_sound_manager.stop_sound(*handle));
+    }
+
+    // Test 2: resume_music on music that is playing
+    {
+        auto handle = m_sound_manager.play_music("background.wav");
+        ASSERT_TRUE(handle);
+
+        auto r = m_sound_manager.resume_music(*handle);
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::invalid_state);
+    }
+
+    // Test 3: resume_all_sounds skips a sound that isn't paused
+    {
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+
+        EXPECT_TRUE(m_sound_manager.resume_all_sounds());
+
+        auto playing = m_sound_manager.is_sound_playing(*handle);
+        ASSERT_TRUE(playing);
+        EXPECT_TRUE(*playing);
+    }
+}
+
+//==============================================================================
+//                                Pool Exhausted
+//==============================================================================
+
+TEST_F(SoundManagerTests, PoolExhausted)
+{
+    // One source, so a low priority sound can't take the critical one
+    ASSERT_TRUE(m_sound_manager.initialize(test_audio_files::s_test_root_dir.string(), 1, 32));
+
+    auto first = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true, sound_priority::critical);
+    ASSERT_TRUE(first);
+
+    auto second = m_sound_manager.play_sound("click.wav", 1.0f, 1.0f, true, sound_priority::low);
+    ASSERT_FALSE(second);
+    EXPECT_EQ(second.error().code, error_code::resource_exhausted);
+
+    auto playing = m_sound_manager.is_sound_playing(*first);
+    ASSERT_TRUE(playing);
+    EXPECT_TRUE(*playing);
+    EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+}
+
+//==============================================================================
+//                                Stale Sources
+//==============================================================================
+
+TEST_F(SoundManagerTests, StaleSources)
+{
+    initialize_sound_manager();
+    m_sound_manager.update(); // the first update() only starts the clock
+
+    // unload_scene frees the source but leaves the handle in the map until something reaps it
+    auto stale_sound = [&]()
+    {
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+        ASSERT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+    };
+    auto stale_music = [&]()
+    {
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.play_music("battle.wav"));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+        ASSERT_EQ(m_sound_manager.get_active_music_count(), 1);
+    };
+
+    // Test 1: a control call on a stale handle fails and drops it
+    {
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        auto handle = m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+
+        auto r = m_sound_manager.is_sound_playing(*handle);
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::source_inactive);
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+
+    // Test 2: a master sounds volume change drops a stale sound
+    {
+        stale_sound();
+        m_sound_manager.set_master_sounds_volume(0.5f);
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+
+    // Test 3: a master sounds pitch change drops a stale sound
+    {
+        stale_sound();
+        m_sound_manager.set_master_sounds_pitch(0.5f);
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+
+    // Test 4: a master music volume change drops a stale music
+    {
+        stale_music();
+        m_sound_manager.set_master_music_volume(0.5f);
+        EXPECT_EQ(m_sound_manager.get_active_music_count(), 0);
+    }
+
+    // Test 5: a master music pitch change drops a stale music
+    {
+        stale_music();
+        m_sound_manager.set_master_music_pitch(0.5f);
+        EXPECT_EQ(m_sound_manager.get_active_music_count(), 0);
+    }
+
+    // Test 6: a fade in progress on a stale sound is dropped by update()
+    {
+        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.fade_in_sound("explosion.wav", 5.0f, 1.0f, true));
+        ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
+        ASSERT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+
+        step_fade();
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+}
+
+//==============================================================================
+//                              Control Failures
+//==============================================================================
+
+TEST_F(SoundManagerTests, ControlFailures)
+{
+    initialize_sound_manager();
+
+    auto sound = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+    ASSERT_TRUE(sound);
+    auto music = m_sound_manager.play_music("background.wav");
+    ASSERT_TRUE(music);
+
+    // Test 1: a failed volume or pitch write is an error
+    {
+        fail_point_guard guard(fail_point::al_get_error, 1);
+        auto volume = m_sound_manager.set_sound_volume(*sound, 0.5f);
+        ASSERT_FALSE(volume);
+        EXPECT_EQ(volume.error().code, error_code::openal_error);
+    }
+    {
+        fail_point_guard guard(fail_point::al_get_error, 1);
+        auto pitch = m_sound_manager.set_sound_pitch(*sound, 0.5f);
+        ASSERT_FALSE(pitch);
+        EXPECT_EQ(pitch.error().code, error_code::openal_error);
+    }
+
+    // Test 2: a failed master change is logged and the master value is kept
+    {
+        fail_point_guard guard(fail_point::al_get_error, 1);
+        m_sound_manager.set_master_sounds_volume(0.5f);
+        EXPECT_NEAR(m_sound_manager.get_master_sounds_volume(), 0.5f, 1e-5f);
+    }
+    {
+        fail_point_guard guard(fail_point::al_get_error, 1);
+        m_sound_manager.set_master_music_volume(0.5f);
+        EXPECT_NEAR(m_sound_manager.get_master_music_volume(), 0.5f, 1e-5f);
+    }
+    {
+        fail_point_guard guard(fail_point::al_get_error, 1);
+        m_sound_manager.set_master_sounds_pitch(0.5f);
+        EXPECT_NEAR(m_sound_manager.get_master_sounds_pitch(), 0.5f, 1e-5f);
+    }
+    {
+        fail_point_guard guard(fail_point::al_get_error, 1);
+        m_sound_manager.set_master_music_pitch(0.5f);
+        EXPECT_NEAR(m_sound_manager.get_master_music_pitch(), 0.5f, 1e-5f);
+    }
+
+    // Test 3: a failed listener write keeps the old value, whichever call fails
+    {
+        const vec3 position(1.0f, 2.0f, 3.0f);
+        const vec3 velocity(4.0f, 5.0f, 6.0f);
+        const vec3 forward(0.0f, 0.0f, -1.0f);
+
+        for (int nth_call = 1; nth_call <= 3; ++nth_call)
+        {
+            fail_point_guard guard(fail_point::al_get_error, nth_call);
+            auto r = m_sound_manager.update_listener(position, velocity, forward);
+            ASSERT_FALSE(r);
+            EXPECT_EQ(r.error().code, error_code::openal_error);
+        }
+
+        const vec3 kept_velocity = m_sound_manager.get_listener_velocity();
+        {
+            fail_point_guard guard(fail_point::al_get_error, 1);
+            EXPECT_FALSE(m_sound_manager.set_listener_velocity(vec3(7.0f, 8.0f, 9.0f)));
+        }
+        {
+            fail_point_guard guard(fail_point::al_get_error, 1);
+            EXPECT_FALSE(m_sound_manager.set_listener_forward(forward));
+        }
+        expect_vec3_near(m_sound_manager.get_listener_velocity(), kept_velocity);
+        expect_vec3_near(m_sound_manager.get_listener_forward(), vec3::zero());
+    }
+
+    // Test 4: a failed pause is logged and the bulk call still succeeds
+    {
+        // The first check is the state query, the second is the pause
+        fail_point_guard guard(fail_point::al_get_error, 2);
+        EXPECT_TRUE(m_sound_manager.pause_all_sounds());
+    }
+}
+
+//==============================================================================
+//                                Stop Failures
+//==============================================================================
+
+TEST_F(SoundManagerTests, StopFailures)
+{
+    initialize_sound_manager();
+
+    // Test 1: a failed stop keeps the sound
+    {
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+
+        // The first check is the state query, the second is the stop
+        fail_point_guard guard(fail_point::al_get_error, 2);
+        auto r = m_sound_manager.stop_sound(*handle);
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::openal_error);
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+    }
+
+    // Test 2: a failed bulk stop keeps the sound and still succeeds
+    {
+        m_sound_manager.shutdown();
+        initialize_sound_manager();
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true));
+
+        fail_point_guard guard(fail_point::al_get_error, 2);
+        EXPECT_TRUE(m_sound_manager.stop_all_sounds());
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 1);
+    }
+}
+
+//==============================================================================
+//                                Play Failures
+//==============================================================================
+
+TEST_F(SoundManagerTests, PlayFailures)
+{
+    // One source, so a source that isn't given back makes the next play fail
+    ASSERT_TRUE(m_sound_manager.initialize(test_audio_files::s_test_root_dir.string(), 1, 32));
+
+    // Test 1: play_sound3d with each OpenAL check failing in turn
+    {
+        // The source is created on its first use, so use it once before arming
+        ASSERT_TRUE(m_sound_manager.play_sound("beep.wav"));
+        ASSERT_TRUE(m_sound_manager.stop_all_sounds());
+
+        constexpr int MAX_CALLS = 12;
+        int failed_runs = 0;
+
+        for (int nth_call = 1; nth_call <= MAX_CALLS; ++nth_call)
+        {
+            std::expected<sound_handle, error> handle;
+            {
+                fail_point_guard guard(fail_point::al_get_error, nth_call);
+                handle = m_sound_manager.play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3(0.1f, 0.2f, 0.3f));
+            }
+
+            if (!handle) ++failed_runs;
+            EXPECT_EQ(m_sound_manager.get_active_sounds_count(), handle ? 1 : 0) << "nth_call " << nth_call;
+            ASSERT_TRUE(m_sound_manager.stop_all_sounds());
+        }
+
+        EXPECT_EQ(failed_runs, 2);
+        EXPECT_TRUE(m_sound_manager.play_sound("beep.wav"));
+    }
+}
+
+//==============================================================================
+//                                Fade Failures
+//==============================================================================
+
+TEST_F(SoundManagerTests, FadeFailures)
+{
+    initialize_sound_manager();
+    m_sound_manager.update(); // the first update() only starts the clock
+
+    // Test 1: a failed volume write during a fade is logged and the fade goes on
+    {
+        auto handle = m_sound_manager.fade_in_sound("beep.wav", 5.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+
+        {
+            fail_point_guard guard(fail_point::al_get_error, 1);
+            step_fade();
+        }
+
+        auto playing = m_sound_manager.is_sound_playing(*handle);
+        ASSERT_TRUE(playing);
+        EXPECT_TRUE(*playing);
+        ASSERT_TRUE(m_sound_manager.stop_all());
+    }
+
+    // Test 2: a fade out that can't stop its sound still drops the handle
+    {
+        auto handle = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 0.05f));
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+        {
+            // The checks are the volume write, the state query and the stop
+            fail_point_guard guard(fail_point::al_get_error, 3);
+            m_sound_manager.update();
+        }
+
+        EXPECT_EQ(m_sound_manager.get_active_sounds_count(), 0);
+    }
+}
+
+//==============================================================================
+//                              Initialize Errors
+//==============================================================================
+
+TEST_F(SoundManagerTests, InitializeErrors)
+{
+    // Test 1: root path is a file
+    {
+        sound_manager manager;
+        auto r = manager.initialize((test_audio_files::s_test_sub_dir1 / "test1.wav").string());
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::directory_not_found);
+        EXPECT_FALSE(manager.is_initialized());
+    }
+
+    // Test 2: the audio device doesn't open
+    {
+        sound_manager manager;
+        {
+            fail_point_guard guard(fail_point::alc_open_device, 1);
+            auto r = manager.initialize(test_audio_files::s_test_root_dir.string());
+            ASSERT_FALSE(r);
+        }
+        EXPECT_FALSE(manager.is_initialized());
+        EXPECT_TRUE(manager.initialize(test_audio_files::s_test_root_dir.string()));
+    }
+
+    // Test 3: no general directory, and a file named general
+    {
+        sound_manager manager;
+        EXPECT_TRUE(manager.initialize((test_audio_files::s_test_root_dir / "scene1").string()));
+        EXPECT_TRUE(manager.is_initialized());
+        manager.shutdown();
+
+        auto root = test_audio_files::s_test_root_dir / "file_general";
+        std::filesystem::create_directories(root);
+        std::ofstream(root / "general").put('x');
+        EXPECT_TRUE(manager.initialize(root.string()));
+        EXPECT_TRUE(manager.is_initialized());
     }
 }
 
