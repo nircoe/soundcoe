@@ -4,6 +4,7 @@
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <utils/test_fail_points.hpp>
 #include <filesystem>
 #include <initializer_list>
 #include <string>
@@ -137,5 +138,180 @@ TEST_F(SoundBufferTests, LoadFromMemory)
         ASSERT_TRUE(buffer.load_from_memory(data.data(), AL_FORMAT_MONO16, static_cast<ALsizei>(data.size()), 8000));
         EXPECT_TRUE(buffer.is_loaded());
         EXPECT_NE(buffer.get_buffer_id(), 0);
+    }
+}
+
+//==============================================================================
+//                    SoundBufferTests - getters and moves
+//==============================================================================
+
+TEST_F(SoundBufferTests, GettersAndMoves)
+{
+    std::string wav = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
+
+    // Test 1: getters after a file load
+    {
+        sound_buffer buffer;
+        ASSERT_TRUE(buffer.load_from_file(wav));
+
+        EXPECT_EQ(buffer.get_format(), AL_FORMAT_MONO16);
+        EXPECT_EQ(buffer.get_size(), 88200);
+        EXPECT_EQ(buffer.get_sample_rate(), 44100);
+        EXPECT_NEAR(buffer.get_duration(), 1.0f, 1e-3f);
+        EXPECT_FALSE(buffer.is_streaming());
+    }
+
+    // Test 2: getters on an empty buffer
+    {
+        sound_buffer buffer;
+
+        EXPECT_EQ(buffer.get_format(), AL_NONE);
+        EXPECT_EQ(buffer.get_size(), 0);
+        EXPECT_EQ(buffer.get_sample_rate(), 0);
+        EXPECT_EQ(buffer.get_duration(), 0.0f);
+    }
+
+    // Test 3: move assignment takes the data and unloads the old buffer
+    {
+        sound_buffer first;
+        sound_buffer second;
+        ASSERT_TRUE(first.load_from_file(wav));
+        ASSERT_TRUE(second.load_from_file((test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
+        ALuint first_id = first.get_buffer_id();
+
+        second = std::move(first);
+
+        EXPECT_EQ(second.get_buffer_id(), first_id);
+        EXPECT_TRUE(second.is_loaded());
+        EXPECT_EQ(second.get_filename(), wav);
+        EXPECT_FALSE(first.is_loaded());
+        EXPECT_EQ(first.get_buffer_id(), 0);
+        EXPECT_EQ(first.get_filename(), "");
+    }
+
+    // Test 4: move assignment onto itself changes nothing
+    {
+        sound_buffer buffer;
+        ASSERT_TRUE(buffer.load_from_file(wav));
+        ALuint id = buffer.get_buffer_id();
+        sound_buffer &self = buffer;
+
+        buffer = std::move(self);
+
+        EXPECT_TRUE(buffer.is_loaded());
+        EXPECT_EQ(buffer.get_buffer_id(), id);
+    }
+}
+
+//==============================================================================
+//                    SoundBufferTests - durations from memory
+//==============================================================================
+
+TEST_F(SoundBufferTests, MemoryFormats)
+{
+    // Test 1: the duration follows the bytes per sample of each format
+    {
+        struct format_case
+        {
+            ALenum format;
+            float seconds;
+        };
+        constexpr ALsizei SAMPLE_RATE = 8000;
+        constexpr ALsizei BYTES = 16000;
+        const format_case cases[] = {
+            {AL_FORMAT_MONO8, 2.0f}, {AL_FORMAT_MONO16, 1.0f}, {AL_FORMAT_STEREO8, 1.0f}, {AL_FORMAT_STEREO16, 0.5f}};
+
+        std::vector<char> data(BYTES, 0);
+        for (const auto &c : cases)
+        {
+            SCOPED_TRACE(c.format);
+            sound_buffer buffer;
+            ASSERT_TRUE(buffer.load_from_memory(data.data(), c.format, BYTES, SAMPLE_RATE));
+
+            EXPECT_TRUE(buffer.is_loaded());
+            EXPECT_EQ(buffer.get_format(), c.format);
+            EXPECT_EQ(buffer.get_size(), BYTES);
+            EXPECT_NEAR(buffer.get_duration(), c.seconds, 1e-5f);
+        }
+    }
+}
+
+//==============================================================================
+//                      SoundBufferTests - file load errors
+//==============================================================================
+
+TEST_F(SoundBufferTests, FileErrors)
+{
+    // Test 1: a directory is not a regular file
+    {
+        sound_buffer buffer;
+        auto r = buffer.load_from_file(test_audio_files::s_test_sub_dir1.string());
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::invalid_argument);
+        EXPECT_FALSE(buffer.is_loaded());
+    }
+
+#ifndef _WIN32
+    // Test 2: a name over the filesystem limit gives a filesystem error (Windows fails differently)
+    {
+        sound_buffer buffer;
+        auto r = buffer.load_from_file(std::string(300, 'a'));
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::filesystem_error);
+        EXPECT_FALSE(buffer.is_loaded());
+    }
+#endif
+}
+
+//==============================================================================
+//                    SoundBufferTests - OpenAL failure injection
+//==============================================================================
+
+TEST_F(SoundBufferTests, OpenAlFailures)
+{
+    std::vector<char> data(64, 0);
+
+    // Test 1: a failed buffer generation leaves the buffer unloaded
+    {
+        sound_buffer buffer;
+        fail_point_guard guard(fail_point::al_get_error, 1);
+
+        auto r = buffer.load_from_memory(data.data(), AL_FORMAT_MONO16, static_cast<ALsizei>(data.size()), 8000);
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::openal_error);
+        EXPECT_FALSE(buffer.is_loaded());
+    }
+
+    // Test 2: a failed buffer upload deletes the buffer
+    {
+        sound_buffer buffer;
+        fail_point_guard guard(fail_point::al_get_error, 2);
+
+        auto r = buffer.load_from_memory(data.data(), AL_FORMAT_MONO16, static_cast<ALsizei>(data.size()), 8000);
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::openal_error);
+        EXPECT_FALSE(buffer.is_loaded());
+        EXPECT_EQ(buffer.get_buffer_id(), 0);
+    }
+
+    // Test 3: both checks are covered when loading a file
+    {
+        std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
+        for (int nth_call = 1; nth_call <= 2; ++nth_call)
+        {
+            SCOPED_TRACE(nth_call);
+            sound_buffer buffer;
+            fail_point_guard guard(fail_point::al_get_error, nth_call);
+
+            auto r = buffer.load_from_file(filename);
+
+            ASSERT_FALSE(r);
+            EXPECT_EQ(r.error().code, error_code::openal_error);
+            EXPECT_FALSE(buffer.is_loaded());
+        }
     }
 }

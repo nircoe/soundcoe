@@ -77,6 +77,14 @@ public:
         create_wav_file(file_path, data_size);
     }
 
+    static void create_format_wav_file(const std::filesystem::path &file_path,
+                                       std::uint16_t channels,
+                                       std::uint16_t bits_per_sample,
+                                       std::uint32_t data_size = 88200)
+    {
+        create_wav_file(file_path, data_size, channels, bits_per_sample);
+    }
+
     static void cleanup()
     {
         if (!s_files_created) return;
@@ -93,7 +101,10 @@ private:
         file.write(reinterpret_cast<const char *>(bytes.data()), N);
     }
 
-    static void create_wav_file(const std::filesystem::path &file_path, std::uint32_t data_size = 88200)
+    static void create_wav_file(const std::filesystem::path &file_path,
+                                std::uint32_t data_size = 88200,
+                                std::uint16_t num_channels = 1,
+                                std::uint16_t bits_per_sample = 16)
     {
         std::ofstream file(file_path, std::ios::binary);
 
@@ -109,15 +120,13 @@ private:
         file.write(reinterpret_cast<const char *>(&fmt_size), 4);
         std::uint16_t audio_format = 1; // PCM
         file.write(reinterpret_cast<const char *>(&audio_format), 2);
-        std::uint16_t num_channels = 1;
         file.write(reinterpret_cast<const char *>(&num_channels), 2);
         std::uint32_t sample_rate = 44100;
         file.write(reinterpret_cast<const char *>(&sample_rate), 4);
-        std::uint32_t byte_rate = sample_rate * num_channels * 2;
+        std::uint32_t byte_rate = sample_rate * num_channels * (bits_per_sample / 8);
         file.write(reinterpret_cast<const char *>(&byte_rate), 4);
-        std::uint16_t block_align = num_channels * 2;
+        std::uint16_t block_align = num_channels * (bits_per_sample / 8);
         file.write(reinterpret_cast<const char *>(&block_align), 2);
-        std::uint16_t bits_per_sample = 16;
         file.write(reinterpret_cast<const char *>(&bits_per_sample), 2);
 
         // Data chunk
