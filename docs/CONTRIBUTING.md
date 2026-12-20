@@ -42,7 +42,7 @@ soundcoe/
 - macOS uses real CoreAudio.
 - The Linux Clang job builds with libc++ (installed in `ci-linux.yml`), because libstdc++'s `<expected>` is incompatible
   with Clang.
-- A Format check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
+- A Format Check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
 - A Coverage job (Linux GCC) reports test coverage, see below.
 - Web is build-only. Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
 
@@ -51,8 +51,8 @@ The null backend has no audible output, so verify playback locally.
 ### Coverage
 
 The Linux coverage job builds with GCC Debug and `--coverage`, runs `soundcoe_tests` on the null backend, and reports
-with `gcovr`. It covers `src/` and `include/` only. The job fails below a floor: lines 74%, functions 70%, branches 62%.
-The floor sits just under the numbers from the first run and can be raised later.
+with `gcovr`. It covers `src/` and `include/` only. The job fails below a floor: lines 97%, functions 99%, branches 91%.
+The floor sits just under the current numbers and can be raised later.
 
 - The job summary has a per-file table of line, function and branch coverage.
 - The full HTML report is one file with per-line detail and opens in the browser.
