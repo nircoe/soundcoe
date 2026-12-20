@@ -19,18 +19,6 @@ using namespace soundcoe::internal;
 namespace
 {
     constexpr int MAX_CALLS = 12;
-
-    // Runs the scenario with the nth OpenAL error check failing, for each n up to MAX_CALLS. The scenario sets
-    // up its own state, arms the fail point and returns true when nothing failed. Returns how many runs failed.
-    template <typename scenario> [[nodiscard]] int count_failed_runs(scenario &&run)
-    {
-        int failed_runs = 0;
-        for (int nth_call = 1; nth_call <= MAX_CALLS; ++nth_call)
-        {
-            if (!run(nth_call)) ++failed_runs;
-        }
-        return failed_runs;
-    }
 } // namespace
 
 //==============================================================================
@@ -434,7 +422,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
 
     // Test 1: create fails at the generate step and at each property it sets
     {
-        int failed_runs = count_failed_runs([](int nth_call)
+        int failed_runs = count_failed_runs(MAX_CALLS, [](int nth_call)
         {
             sound_source source;
             fail_point_guard guard(fail_point::al_get_error, nth_call);
@@ -459,7 +447,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
         sound_buffer other;
         ASSERT_TRUE(other.load_from_file((test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
 
-        int failed_runs = count_failed_runs([&](int nth_call)
+        int failed_runs = count_failed_runs(MAX_CALLS, [&](int nth_call)
         {
             sound_source source;
             if (!source.attach_buffer(buffer)) return false;
@@ -471,7 +459,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
 
     // Test 4: play, pause and stop each report a failed OpenAL call
     {
-        int play_failures = count_failed_runs([&](int nth_call)
+        int play_failures = count_failed_runs(MAX_CALLS, [&](int nth_call)
         {
             sound_source source;
             if (!source.attach_buffer(buffer)) return false;
@@ -480,7 +468,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
         });
         EXPECT_GE(play_failures, 1);
 
-        int pause_failures = count_failed_runs([&](int nth_call)
+        int pause_failures = count_failed_runs(MAX_CALLS, [&](int nth_call)
         {
             sound_source source;
             if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;
@@ -489,7 +477,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
         });
         EXPECT_GE(pause_failures, 1);
 
-        int stop_failures = count_failed_runs([&](int nth_call)
+        int stop_failures = count_failed_runs(MAX_CALLS, [&](int nth_call)
         {
             sound_source source;
             if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;
@@ -501,7 +489,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
 
     // Test 5: detach reports a failed attach call and still tries to stop a playing source
     {
-        int failed_runs = count_failed_runs([&](int nth_call)
+        int failed_runs = count_failed_runs(MAX_CALLS, [&](int nth_call)
         {
             sound_source source;
             if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;
@@ -513,7 +501,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
 
     // Test 6: destroy always resets the source, and reports only the failed delete
     {
-        int failed_runs = count_failed_runs([&](int nth_call)
+        int failed_runs = count_failed_runs(MAX_CALLS, [&](int nth_call)
         {
             sound_source source;
             if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;

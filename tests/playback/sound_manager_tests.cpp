@@ -1731,10 +1731,7 @@ TEST_F(SoundManagerTests, PlayFailures)
         ASSERT_TRUE(m_sound_manager.play_sound("beep.wav"));
         ASSERT_TRUE(m_sound_manager.stop_all_sounds());
 
-        constexpr int MAX_CALLS = 12;
-        int failed_runs = 0;
-
-        for (int nth_call = 1; nth_call <= MAX_CALLS; ++nth_call)
+        int failed_runs = count_failed_runs(12, [&](int nth_call)
         {
             std::expected<sound_handle, error> handle;
             {
@@ -1742,10 +1739,10 @@ TEST_F(SoundManagerTests, PlayFailures)
                 handle = m_sound_manager.play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3(0.1f, 0.2f, 0.3f));
             }
 
-            if (!handle) ++failed_runs;
             EXPECT_EQ(m_sound_manager.get_active_sounds_count(), handle ? 1 : 0) << "nth_call " << nth_call;
-            ASSERT_TRUE(m_sound_manager.stop_all_sounds());
-        }
+            EXPECT_TRUE(m_sound_manager.stop_all_sounds());
+            return handle.has_value();
+        });
 
         EXPECT_EQ(failed_runs, 2);
         EXPECT_TRUE(m_sound_manager.play_sound("beep.wav"));

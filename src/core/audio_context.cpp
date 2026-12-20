@@ -81,6 +81,7 @@ namespace soundcoe
             }
 
             logcoe::debug("audio_context::initialize: Make audio_context current");
+            // The real call still runs when a fail point is armed, so OpenAL stays in a normal state.
             if (!alcMakeContextCurrent(m_context) || should_fail(fail_point::alc_make_context_current))
             {
                 auto err = alc_failure(m_device, "Make Context Current");

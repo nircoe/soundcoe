@@ -4,7 +4,6 @@
 
     #include <array>
     #include <atomic>
-    #include <cstddef>
     #include <utility>
 
 namespace soundcoe
@@ -20,7 +19,7 @@ namespace soundcoe
 
         bool should_fail(fail_point point)
         {
-            auto &countdown = g_countdowns[static_cast<std::size_t>(point)];
+            auto &countdown = g_countdowns[std::to_underlying(point)];
             int current = countdown.load();
             while (current > 0)
             {
@@ -31,7 +30,7 @@ namespace soundcoe
 
         void arm_fail_point(fail_point point, int nth_call)
         {
-            g_countdowns[static_cast<std::size_t>(point)].store(nth_call);
+            g_countdowns[std::to_underlying(point)].store(nth_call);
         }
 
         void disarm_fail_points()

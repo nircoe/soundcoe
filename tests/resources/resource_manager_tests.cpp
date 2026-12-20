@@ -31,7 +31,7 @@ namespace
     {
         auto directory_path = test_audio_files::s_test_root_dir / directory;
         std::filesystem::create_directories(directory_path);
-        test_audio_files::create_sized_wav_file(directory_path / filename, LARGE_WAV_BYTES);
+        test_audio_files::create_wav_file(directory_path / filename, LARGE_WAV_BYTES);
     }
 } // namespace
 
@@ -627,7 +627,7 @@ TEST_F(ResourceManagerTests, DirectoryEdgeCases)
     {
         auto scratch_dir = test_audio_files::s_test_root_dir / "scratch";
         std::filesystem::create_directories(scratch_dir);
-        test_audio_files::create_sized_wav_file(scratch_dir / "gone.wav", 1000);
+        test_audio_files::create_wav_file(scratch_dir / "gone.wav", 1000);
         ASSERT_TRUE(m_resource_manager.preload_directory("scratch"));
         ASSERT_TRUE(m_resource_manager.is_directory_loaded("scratch"));
 

@@ -72,19 +72,6 @@ public:
         s_files_created = true;
     }
 
-    static void create_sized_wav_file(const std::filesystem::path &file_path, std::uint32_t data_size)
-    {
-        create_wav_file(file_path, data_size);
-    }
-
-    static void create_format_wav_file(const std::filesystem::path &file_path,
-                                       std::uint16_t channels,
-                                       std::uint16_t bits_per_sample,
-                                       std::uint32_t data_size = 88200)
-    {
-        create_wav_file(file_path, data_size, channels, bits_per_sample);
-    }
-
     static void cleanup()
     {
         if (!s_files_created) return;
@@ -101,8 +88,11 @@ private:
         file.write(reinterpret_cast<const char *>(bytes.data()), N);
     }
 
+public:
+    static constexpr std::uint32_t DEFAULT_WAV_BYTES = 88200;
+
     static void create_wav_file(const std::filesystem::path &file_path,
-                                std::uint32_t data_size = 88200,
+                                std::uint32_t data_size = DEFAULT_WAV_BYTES,
                                 std::uint16_t num_channels = 1,
                                 std::uint16_t bits_per_sample = 16)
     {

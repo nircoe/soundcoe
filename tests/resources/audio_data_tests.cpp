@@ -103,7 +103,7 @@ TEST_F(AudioDataTests, WavFormats)
     // Test 2: stereo 16 bit
     {
         std::string filename = (wav_dir() / "stereo16.wav").string();
-        test_audio_files::create_format_wav_file(filename, 2, 16);
+        test_audio_files::create_wav_file(filename, test_audio_files::DEFAULT_WAV_BYTES, 2, 16);
         auto r = audio_data::load_from_wav(filename);
         ASSERT_TRUE(r);
 
@@ -116,14 +116,14 @@ TEST_F(AudioDataTests, WavFormats)
     // Test 3: 8 bit files decode, only the channel count and sample rate are checked
     {
         std::string mono = (wav_dir() / "mono8.wav").string();
-        test_audio_files::create_format_wav_file(mono, 1, 8);
+        test_audio_files::create_wav_file(mono, test_audio_files::DEFAULT_WAV_BYTES, 1, 8);
         auto mono_r = audio_data::load_from_wav(mono);
         ASSERT_TRUE(mono_r);
         EXPECT_EQ(mono_r->get_channels(), 1);
         EXPECT_EQ(mono_r->get_sample_rate(), 44100);
 
         std::string stereo = (wav_dir() / "stereo8.wav").string();
-        test_audio_files::create_format_wav_file(stereo, 2, 8);
+        test_audio_files::create_wav_file(stereo, test_audio_files::DEFAULT_WAV_BYTES, 2, 8);
         auto stereo_r = audio_data::load_from_wav(stereo);
         ASSERT_TRUE(stereo_r);
         EXPECT_EQ(stereo_r->get_channels(), 2);
@@ -133,14 +133,14 @@ TEST_F(AudioDataTests, WavFormats)
     // Test 4: 32 bit files decode, only the channel count and sample rate are checked
     {
         std::string mono = (wav_dir() / "mono32.wav").string();
-        test_audio_files::create_format_wav_file(mono, 1, 32);
+        test_audio_files::create_wav_file(mono, test_audio_files::DEFAULT_WAV_BYTES, 1, 32);
         auto mono_r = audio_data::load_from_wav(mono);
         ASSERT_TRUE(mono_r);
         EXPECT_EQ(mono_r->get_channels(), 1);
         EXPECT_EQ(mono_r->get_sample_rate(), 44100);
 
         std::string stereo = (wav_dir() / "stereo32.wav").string();
-        test_audio_files::create_format_wav_file(stereo, 2, 32);
+        test_audio_files::create_wav_file(stereo, test_audio_files::DEFAULT_WAV_BYTES, 2, 32);
         auto stereo_r = audio_data::load_from_wav(stereo);
         ASSERT_TRUE(stereo_r);
         EXPECT_EQ(stereo_r->get_channels(), 2);
@@ -150,7 +150,7 @@ TEST_F(AudioDataTests, WavFormats)
     // Test 5: a three channel file decodes
     {
         std::string filename = (wav_dir() / "three_channels.wav").string();
-        test_audio_files::create_format_wav_file(filename, 3, 16);
+        test_audio_files::create_wav_file(filename, test_audio_files::DEFAULT_WAV_BYTES, 3, 16);
         auto r = audio_data::load_from_wav(filename);
         ASSERT_TRUE(r);
         EXPECT_EQ(r->get_channels(), 3);
@@ -160,7 +160,7 @@ TEST_F(AudioDataTests, WavFormats)
     // Test 6: a wav cut short after its header opens fine but fails to decode
     {
         std::string filename = (wav_dir() / "truncated.wav").string();
-        test_audio_files::create_format_wav_file(filename, 1, 16, 1000);
+        test_audio_files::create_wav_file(filename, 1000, 1, 16);
         std::filesystem::resize_file(filename, 100);
         auto r = audio_data::load_from_wav(filename);
         ASSERT_FALSE(r);

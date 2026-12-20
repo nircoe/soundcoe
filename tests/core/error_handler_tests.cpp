@@ -23,11 +23,7 @@ protected:
 
     void SetUp() override { ASSERT_TRUE(m_audio_context.initialize()); }
 
-    void TearDown() override
-    {
-        disarm_fail_points();
-        static_cast<void>(m_audio_context.shutdown());
-    }
+    void TearDown() override { static_cast<void>(m_audio_context.shutdown()); }
 };
 
 TEST_F(ErrorHandlerTests, ErrorStrings)
