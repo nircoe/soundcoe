@@ -21,7 +21,7 @@ soundcoe/
 ├── include/
 │   ├── soundcoe.hpp                # Public black box API
 │   └── soundcoe/
-│       ├── core/                   # audio_context, error, error_handler, types
+│       ├── core/                   # audio_context, error, error_handler, fail_point, types
 │       ├── resources/              # resource_manager, sound_buffer, sound_source
 │       ├── utils/                  # Math utilities
 │       └── playback/               # sound_manager singleton
@@ -42,7 +42,7 @@ soundcoe/
 - macOS uses real CoreAudio.
 - The Linux Clang job builds with libc++ (installed in `ci-linux.yml`), because libstdc++'s `<expected>` is incompatible
   with Clang.
-- A Format check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
+- A Format Check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
 - A Coverage job (Linux GCC) reports test coverage, see below.
 - Web is build-only. Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
 
@@ -51,8 +51,8 @@ The null backend has no audible output, so verify playback locally.
 ### Coverage
 
 The Linux coverage job builds with GCC Debug and `--coverage`, runs `soundcoe_tests` on the null backend, and reports
-with `gcovr`. It covers `src/` and `include/` only. The job fails below a floor: lines 74%, functions 70%, branches 62%.
-The floor sits just under the numbers from the first run and can be raised later.
+with `gcovr`. It covers `src/` and `include/` only. The job fails below a floor: lines 97%, functions 99%, branches 91%.
+The floor sits just under the current numbers and can be raised later.
 
 - The job summary has a per-file table of line, function and branch coverage.
 - The full HTML report is one file with per-line detail and opens in the browser.
@@ -104,6 +104,12 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 ### Testing Guidelines
 - Tests mirror the header layout: `tests/<dir>/<name>_tests.cpp` for `include/soundcoe/<dir>/<name>.hpp`
 - Ensure thread safety tests pass for concurrent operations
+- To test an OpenAL or ALC failure, use a fail point (`core/fail_point.hpp`). It exists only when
+  `SOUNDCOE_BUILD_TESTS=ON`, and `should_fail(point)` is always false otherwise
+- In a test, arm a point with `fail_point_guard` from `tests/utils/test_fail_points.hpp`. It fails the nth call to that
+  point once and disarms on scope exit
+- `sweep_fail_point` runs a scenario with the point armed for call 1, 2, 3 and so on, so every call site is covered
+- To cover a new OpenAL call, add a `fail_point` entry and check `should_fail` next to the call
 
 ### Commit Messages
 

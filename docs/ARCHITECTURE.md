@@ -92,6 +92,7 @@ A fade out stops the source when the volume reaches 0.
 - **audio_context**: OpenAL device and context management
 - **error_handler**: Creates and logs `error` values (`make_error`)
 - **error**: `error_code` enum and the `error` struct (code and message), in `core/error.hpp`
+- **fail_point**: Test-only hook that makes chosen OpenAL calls fail. Compiled in when `SOUNDCOE_BUILD_TESTS=ON`
 - **Types**: 3D math (vec3) and audio enumerations
 
 ## Thread Safety Implementation

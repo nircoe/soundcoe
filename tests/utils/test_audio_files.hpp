@@ -88,13 +88,19 @@ private:
         file.write(reinterpret_cast<const char *>(bytes.data()), N);
     }
 
-    static void create_wav_file(const std::filesystem::path &file_path)
+public:
+    static constexpr std::uint32_t DEFAULT_WAV_BYTES = 88200;
+
+    static void create_wav_file(const std::filesystem::path &file_path,
+                                std::uint32_t data_size = DEFAULT_WAV_BYTES,
+                                std::uint16_t num_channels = 1,
+                                std::uint16_t bits_per_sample = 16)
     {
         std::ofstream file(file_path, std::ios::binary);
 
         // WAV header (44 bytes)
         file.write("RIFF", 4);
-        std::uint32_t file_size = 36 + 88200; // Header + data
+        std::uint32_t file_size = 36 + data_size; // Header + data
         file.write(reinterpret_cast<const char *>(&file_size), 4);
         file.write("WAVE", 4);
 
@@ -104,20 +110,18 @@ private:
         file.write(reinterpret_cast<const char *>(&fmt_size), 4);
         std::uint16_t audio_format = 1; // PCM
         file.write(reinterpret_cast<const char *>(&audio_format), 2);
-        std::uint16_t num_channels = 1;
         file.write(reinterpret_cast<const char *>(&num_channels), 2);
         std::uint32_t sample_rate = 44100;
         file.write(reinterpret_cast<const char *>(&sample_rate), 4);
-        std::uint32_t byte_rate = sample_rate * num_channels * 2;
+        std::uint32_t byte_rate = sample_rate * num_channels * (bits_per_sample / 8);
         file.write(reinterpret_cast<const char *>(&byte_rate), 4);
-        std::uint16_t block_align = num_channels * 2;
+        std::uint16_t block_align = static_cast<std::uint16_t>(num_channels * (bits_per_sample / 8));
         file.write(reinterpret_cast<const char *>(&block_align), 2);
-        std::uint16_t bits_per_sample = 16;
         file.write(reinterpret_cast<const char *>(&bits_per_sample), 2);
 
         // Data chunk
         file.write("data", 4);
-        std::uint32_t data_size = 88200; // ~1 second at 44100 Hz, 16-bit, mono
+        // Default is ~1 second at 44100 Hz, 16-bit, mono
         file.write(reinterpret_cast<const char *>(&data_size), 4);
 
         // Simple sine wave data
