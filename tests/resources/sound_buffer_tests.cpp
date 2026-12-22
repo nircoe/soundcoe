@@ -87,7 +87,20 @@ TEST_F(SoundBufferTests, Loading)
         EXPECT_FALSE(buffer.is_loaded());
     }
 
-    // Test 5: moving leaves the source empty
+    // Test 5: more than two channels is unsupported
+    {
+        std::string filename = (test_audio_files::s_test_sub_dir1 / "three_channels.wav").string();
+        test_audio_files::create_wav_file(filename, test_audio_files::DEFAULT_WAV_BYTES, 3, 16);
+
+        sound_buffer buffer;
+        auto r = buffer.load_from_file(filename);
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::unsupported_format);
+        EXPECT_NE(r.error().message.find(filename), std::string::npos);
+        EXPECT_FALSE(buffer.is_loaded());
+    }
+
+    // Test 6: moving leaves the source empty
     {
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
         sound_buffer buffer1;

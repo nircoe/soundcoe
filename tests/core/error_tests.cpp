@@ -56,7 +56,6 @@ TEST_F(ErrorTests, ToStringConversion)
 
     // Test 2: every audio_decoder_operation has a name
     {
-        EXPECT_EQ(to_string(audio_decoder_operation::open_file), "Open File");
         EXPECT_EQ(to_string(audio_decoder_operation::decode_audio), "Decode Audio");
     }
 }

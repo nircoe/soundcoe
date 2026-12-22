@@ -67,6 +67,7 @@ public:
         create_wav_file(scene1_music_dir / "battle.wav");
 
         create_binary_file(s_formats_dir / "tone.ogg", OGG_TONE);
+        create_binary_file(s_formats_dir / "tone_stereo.ogg", OGG_STEREO_TONE);
         create_binary_file(s_formats_dir / "tone.mp3", MP3_TONE);
 
         s_files_created = true;

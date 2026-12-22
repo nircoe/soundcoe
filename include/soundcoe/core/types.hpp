@@ -132,7 +132,6 @@ namespace soundcoe
 
         enum class audio_decoder_operation
         {
-            open_file,
             decode_audio
         };
 
@@ -140,8 +139,6 @@ namespace soundcoe
         {
             switch (operation)
             {
-                case audio_decoder_operation::open_file:
-                    return "Open File";
                 case audio_decoder_operation::decode_audio:
                     return "Decode Audio";
             }

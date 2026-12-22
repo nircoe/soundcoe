@@ -2,6 +2,7 @@
 #include <soundcoe/resources/audio_data.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -113,41 +114,45 @@ TEST_F(AudioDataTests, WavFormats)
         EXPECT_NEAR(r->get_duration(), 0.5f, 1e-3f);
     }
 
-    // Test 3: 8 bit files decode, only the channel count and sample rate are checked
+    // Test 3: 8, 24 and 32 bit files decode to 16 bit
     {
-        std::string mono = (wav_dir() / "mono8.wav").string();
-        test_audio_files::create_wav_file(mono, test_audio_files::DEFAULT_WAV_BYTES, 1, 8);
-        auto mono_r = audio_data::load_from_wav(mono);
-        ASSERT_TRUE(mono_r);
-        EXPECT_EQ(mono_r->get_channels(), 1);
-        EXPECT_EQ(mono_r->get_sample_rate(), 44100);
+        struct wav_case
+        {
+            const char *name;
+            std::uint16_t channels;
+            std::uint16_t bits;
+            ALenum format;
+            ALsizei size;
+            float duration;
+        };
 
-        std::string stereo = (wav_dir() / "stereo8.wav").string();
-        test_audio_files::create_wav_file(stereo, test_audio_files::DEFAULT_WAV_BYTES, 2, 8);
-        auto stereo_r = audio_data::load_from_wav(stereo);
-        ASSERT_TRUE(stereo_r);
-        EXPECT_EQ(stereo_r->get_channels(), 2);
-        EXPECT_EQ(stereo_r->get_sample_rate(), 44100);
+        const wav_case cases[] = {
+            {"mono8.wav", 1, 8, AL_FORMAT_MONO16, 176400, 2.0f},
+            {"stereo8.wav", 2, 8, AL_FORMAT_STEREO16, 176400, 1.0f},
+            {"mono24.wav", 1, 24, AL_FORMAT_MONO16, 58800, 2.0f / 3.0f},
+            {"stereo24.wav", 2, 24, AL_FORMAT_STEREO16, 58800, 1.0f / 3.0f},
+            {"mono32.wav", 1, 32, AL_FORMAT_MONO16, 44100, 0.5f},
+            {"stereo32.wav", 2, 32, AL_FORMAT_STEREO16, 44100, 0.25f},
+        };
+
+        for (const wav_case &c : cases)
+        {
+            SCOPED_TRACE(c.name);
+            std::string filename = (wav_dir() / c.name).string();
+            test_audio_files::create_wav_file(filename, test_audio_files::DEFAULT_WAV_BYTES, c.channels, c.bits);
+            auto r = audio_data::load_from_wav(filename);
+            ASSERT_TRUE(r);
+
+            EXPECT_EQ(r->get_channels(), c.channels);
+            EXPECT_EQ(r->get_sample_rate(), 44100);
+            EXPECT_EQ(r->get_bits_per_sample(), 16);
+            EXPECT_EQ(r->get_openal_format(), c.format);
+            EXPECT_EQ(r->get_pcm_data_size(), c.size);
+            EXPECT_NEAR(r->get_duration(), c.duration, 1e-3f);
+        }
     }
 
-    // Test 4: 32 bit files decode, only the channel count and sample rate are checked
-    {
-        std::string mono = (wav_dir() / "mono32.wav").string();
-        test_audio_files::create_wav_file(mono, test_audio_files::DEFAULT_WAV_BYTES, 1, 32);
-        auto mono_r = audio_data::load_from_wav(mono);
-        ASSERT_TRUE(mono_r);
-        EXPECT_EQ(mono_r->get_channels(), 1);
-        EXPECT_EQ(mono_r->get_sample_rate(), 44100);
-
-        std::string stereo = (wav_dir() / "stereo32.wav").string();
-        test_audio_files::create_wav_file(stereo, test_audio_files::DEFAULT_WAV_BYTES, 2, 32);
-        auto stereo_r = audio_data::load_from_wav(stereo);
-        ASSERT_TRUE(stereo_r);
-        EXPECT_EQ(stereo_r->get_channels(), 2);
-        EXPECT_EQ(stereo_r->get_sample_rate(), 44100);
-    }
-
-    // Test 5: a three channel file decodes
+    // Test 4: a three channel file decodes
     {
         std::string filename = (wav_dir() / "three_channels.wav").string();
         test_audio_files::create_wav_file(filename, test_audio_files::DEFAULT_WAV_BYTES, 3, 16);
@@ -157,7 +162,7 @@ TEST_F(AudioDataTests, WavFormats)
         EXPECT_EQ(r->get_sample_rate(), 44100);
     }
 
-    // Test 6: a wav cut short after its header opens fine but fails to decode
+    // Test 5: a wav cut short after its header opens fine but fails to decode
     {
         std::string filename = (wav_dir() / "truncated.wav").string();
         test_audio_files::create_wav_file(filename, 1000, 1, 16);
@@ -185,7 +190,19 @@ TEST_F(AudioDataTests, CompressedFormats)
         EXPECT_TRUE(r->is_valid());
     }
 
-    // Test 2: mp3
+    // Test 2: stereo ogg reports both channels
+    {
+        std::string filename = (test_audio_files::s_formats_dir / "tone_stereo.ogg").string();
+        auto r = audio_data::load_from_ogg(filename);
+        ASSERT_TRUE(r);
+
+        EXPECT_EQ(r->get_channels(), 2);
+        EXPECT_EQ(r->get_openal_format(), AL_FORMAT_STEREO16);
+        EXPECT_EQ(r->get_pcm_data_size(), 8820);
+        EXPECT_NEAR(r->get_duration(), 0.1f, 1e-3f);
+    }
+
+    // Test 3: mp3
     {
         std::string filename = (test_audio_files::s_formats_dir / "tone.mp3").string();
         auto r = audio_data::load_from_mp3(filename);
