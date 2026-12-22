@@ -98,45 +98,34 @@ namespace soundcoe
 
         std::expected<audio_data, error> audio_data::load_from_wav(const std::string &filename)
         {
-            unsigned int channels, sample_rate, bits_per_sample;
+            unsigned int channels, sample_rate;
             drwav_uint64 total_frame_count;
-            void *pcm_data;
-            drwav wav;
-            if (!drwav_init_file(&wav, filename.c_str(), nullptr))
-                return std::unexpected(error_handler::make_audio_decode_error(filename, audio_format::wav,
-                                                                              audio_decoder_operation::open_file));
 
-            bits_per_sample = wav.bitsPerSample;
-            drwav_uninit(&wav);
-
-            pcm_data = (bits_per_sample <= 16)
-                           ? static_cast<void *>(drwav_open_file_and_read_pcm_frames_s16(
-                                 filename.c_str(), &channels, &sample_rate, &total_frame_count, nullptr))
-                           : static_cast<void *>(drwav_open_file_and_read_pcm_frames_s32(
-                                 filename.c_str(), &channels, &sample_rate, &total_frame_count, nullptr));
-
+            drwav_int16 *pcm_data = drwav_open_file_and_read_pcm_frames_s16(filename.c_str(), &channels, &sample_rate,
+                                                                            &total_frame_count, nullptr);
             if (!pcm_data)
                 return std::unexpected(error_handler::make_audio_decode_error(filename, audio_format::wav,
                                                                               audio_decoder_operation::decode_audio));
 
-            ALsizei bytes_per_sample = (bits_per_sample <= 16) ? sizeof(drwav_int16) : sizeof(drwav_int32);
-            ALsizei pcm_data_size = static_cast<ALsizei>(total_frame_count * channels * bytes_per_sample);
+            ALsizei pcm_data_size = static_cast<ALsizei>(total_frame_count * channels * sizeof(drwav_int16));
 
-            return audio_data(pcm_data, pcm_data_size, static_cast<ALsizei>(channels),
-                              static_cast<ALsizei>(bits_per_sample), static_cast<ALsizei>(sample_rate),
-                              audio_format::wav);
+            return audio_data(pcm_data, pcm_data_size, static_cast<ALsizei>(channels), 16,
+                              static_cast<ALsizei>(sample_rate), audio_format::wav);
         }
 
         std::expected<audio_data, error> audio_data::load_from_ogg(const std::string &filename)
         {
             int channels, sample_rate;
-            short *pcm_data;
-            int total_samples = stb_vorbis_decode_filename(filename.c_str(), &channels, &sample_rate, &pcm_data);
-            if (total_samples <= 0 || !pcm_data)
+            short *pcm_data = nullptr;
+            int total_frame_count = stb_vorbis_decode_filename(filename.c_str(), &channels, &sample_rate, &pcm_data);
+            if (total_frame_count <= 0 || !pcm_data)
+            {
+                std::free(pcm_data);
                 return std::unexpected(error_handler::make_audio_decode_error(filename, audio_format::ogg,
                                                                               audio_decoder_operation::decode_audio));
+            }
 
-            ALsizei pcm_data_size = static_cast<ALsizei>(total_samples * sizeof(short));
+            ALsizei pcm_data_size = static_cast<ALsizei>(total_frame_count * channels * sizeof(short));
 
             return audio_data(pcm_data, pcm_data_size, static_cast<ALsizei>(channels), 16,
                               static_cast<ALsizei>(sample_rate), audio_format::ogg);
