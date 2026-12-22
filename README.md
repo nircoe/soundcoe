@@ -121,7 +121,7 @@ scene before unloading the previous one.
 
 ## Supported Audio Formats
 
-WAV, OGG and MP3 (`.wav`, `.ogg`, `.mp3`).
+WAV, OGG and MP3 (`.wav`, `.ogg`, `.mp3`), mono or stereo.
 
 ## Documentation
 

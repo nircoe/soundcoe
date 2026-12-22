@@ -16,6 +16,11 @@ namespace soundcoe
     {
         std::expected<void, error> sound_buffer::load_from_audio_data(audio_data &&audio_data_)
         {
+            if (audio_data_.get_openal_format() == AL_NONE)
+                return std::unexpected(error_handler::make_error(
+                    error_code::unsupported_format,
+                    "sound_buffer::load_from_audio_data: Only mono and stereo are supported: " + m_filename));
+
             const void *data = audio_data_.get_pcm_data();
             m_format = audio_data_.get_openal_format();
             m_size = audio_data_.get_pcm_data_size();
