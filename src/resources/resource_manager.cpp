@@ -35,7 +35,6 @@ namespace soundcoe
 
         std::expected<void, error> resource_manager::initialize(std::size_t max_sources)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (m_initialized)
             {
                 logcoe::info("resource_manager::initialize: resource_manager is already initialized");
@@ -55,8 +54,6 @@ namespace soundcoe
 
         void resource_manager::shutdown()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             if (!m_initialized) return;
 
             m_source_pool.clear();
@@ -72,15 +69,12 @@ namespace soundcoe
 
         bool resource_manager::is_initialized() const
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return m_initialized;
         }
 
         std::expected<std::reference_wrapper<sound_source>, error> resource_manager::acquire_source(
             std::size_t &pool_index, sound_priority priority)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_initialized) return not_initialized("acquire_source");
 
             std::size_t index;
@@ -113,7 +107,6 @@ namespace soundcoe
         std::expected<void, error> resource_manager::upload_buffer(const std::string &key,
                                                                    const audio_data &audio_data_)
         {
-            std::scoped_lock lock(m_mutex);
             if (!m_initialized) return not_initialized("upload_buffer");
 
             auto buffer = std::make_unique<sound_buffer>();
@@ -125,7 +118,6 @@ namespace soundcoe
 
         void resource_manager::unload_buffer(const std::string &key)
         {
-            std::scoped_lock lock(m_mutex);
             auto it = m_buffers.find(key);
             if (it == m_buffers.end()) return;
 
@@ -147,7 +139,6 @@ namespace soundcoe
 
         std::expected<std::reference_wrapper<sound_buffer>, error> resource_manager::get_buffer(const std::string &key)
         {
-            std::scoped_lock lock(m_mutex);
             if (!m_initialized) return not_initialized("get_buffer");
 
             auto it = m_buffers.find(key);
@@ -160,7 +151,6 @@ namespace soundcoe
 
         void resource_manager::release_source(std::reference_wrapper<sound_source> source)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_initialized)
             {
                 logcoe::error("resource_manager::release_source: resource_manager is not initialized");
@@ -187,7 +177,6 @@ namespace soundcoe
 
         std::size_t resource_manager::get_active_source_count() const
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_initialized)
             {
                 logcoe::error("resource_manager::get_active_source_count: resource_manager is not initialized");
@@ -199,7 +188,6 @@ namespace soundcoe
 
         std::size_t resource_manager::get_total_source_count() const
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_initialized)
             {
                 logcoe::error("resource_manager::get_total_source_count: resource_manager is not initialized");
@@ -211,7 +199,6 @@ namespace soundcoe
 
         std::size_t resource_manager::get_buffer_count() const
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_initialized)
             {
                 logcoe::error("resource_manager::get_buffer_count: resource_manager is not initialized");
@@ -287,7 +274,6 @@ namespace soundcoe
         std::optional<std::reference_wrapper<source_allocation>> resource_manager::get_source_allocation(
             std::size_t index)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (index < m_source_pool.size()) return std::ref(m_source_pool[index]);
             return std::nullopt;
         }

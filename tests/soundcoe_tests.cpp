@@ -37,10 +37,16 @@ protected:
 
     static void initialize_soundcoe() { ASSERT_TRUE(initialize(test_audio_files::s_test_root_dir.string(), 8, 32)); }
 
-    static void step()
+    // Never calls update(), so it only passes when the audio thread does the work. False after five seconds.
+    template <typename condition> [[nodiscard]] static bool wait_until(condition &&is_met)
     {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        update();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            if (is_met()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
     }
 };
 
@@ -106,7 +112,6 @@ TEST_F(PublicApiTests, Playing)
         EXPECT_TRUE(is_handle_valid(*handle));
         EXPECT_EQ(get_active_sounds_count(), 1);
 
-        step();
         auto playing = is_sound_playing(*handle);
         ASSERT_TRUE(playing);
         EXPECT_TRUE(*playing);
@@ -134,7 +139,6 @@ TEST_F(PublicApiTests, Playing)
         EXPECT_TRUE(is_handle_valid(*handle));
         EXPECT_EQ(get_active_music_count(), 1);
 
-        step();
         auto playing = is_music_playing(*handle);
         ASSERT_TRUE(playing);
         EXPECT_TRUE(*playing);
@@ -181,7 +185,6 @@ TEST_F(PublicApiTests, PauseResumeStop)
     auto music = play_music("background.wav");
     ASSERT_TRUE(sound);
     ASSERT_TRUE(music);
-    step();
 
     // Test 1: pause and resume one sound
     {
@@ -328,7 +331,6 @@ TEST_F(PublicApiTests, Fades)
         auto music = fade_in_music("background.wav", 0.2f, 0.8f, 1.0f, true, sound_priority::critical);
         ASSERT_TRUE(sound);
         ASSERT_TRUE(music);
-        step();
         EXPECT_EQ(get_active_sounds_count(), 1);
         EXPECT_EQ(get_active_music_count(), 1);
     }
@@ -342,10 +344,9 @@ TEST_F(PublicApiTests, Fades)
 
         EXPECT_TRUE(fade_to_volume_sound(*sound, 0.3f, 0.2f));
         EXPECT_TRUE(fade_to_volume_music(*music, 0.3f, 0.2f));
-        step();
     }
 
-    // Test 3: fade out
+    // Test 3: fade outs end with no update() call, and calling it is harmless
     {
         auto sound = play_sound("click.wav");
         auto music = play_music("background.wav");
@@ -354,7 +355,8 @@ TEST_F(PublicApiTests, Fades)
 
         EXPECT_TRUE(fade_out_sound(*sound, 0.1f));
         EXPECT_TRUE(fade_out_music(*music, 0.1f));
-        step();
+        EXPECT_TRUE(wait_until([&]() { return !is_sound_playing(*sound) && !is_music_playing(*music); }));
+        update();
     }
 
     // Test 4: bad input

@@ -12,8 +12,8 @@ namespace soundcoe
     {
         namespace
         {
-            // Calls left before each point fires. 0 means disarmed. Atomic because the OpenAL calls come from
-            // classes with separate mutexes.
+            // Calls left before each point fires. 0 means disarmed. Atomic because tests arm them while the
+            // audio thread makes OpenAL calls.
             std::array<std::atomic<int>, std::to_underlying(fail_point::count)> g_countdowns{};
         } // namespace
 

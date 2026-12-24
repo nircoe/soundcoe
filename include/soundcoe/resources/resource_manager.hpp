@@ -12,7 +12,6 @@
 #include <expected>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -30,11 +29,11 @@ namespace soundcoe
             bool m_active = false;
         };
 
+        // Not thread-safe. Only sound_manager uses it.
         class resource_manager
         {
             audio_context m_audio_context;
             std::size_t m_max_sources = 64;
-            mutable std::mutex m_mutex;
 
             std::vector<source_allocation> m_source_pool;
             std::deque<std::size_t> m_free_source_indices;

@@ -193,6 +193,27 @@ TEST_F(TaskThreadTests, Step)
 
         EXPECT_TRUE(wait_until([&]() { return ran.load(); }));
     }
+
+    // Test 4: the step also runs between queued tasks, so slow ones don't hold it back
+    {
+        int steps = 0;
+        std::vector<int> steps_before_task;
+        task_thread tasks(SHORT_PERIOD, [&]()
+        {
+            ++steps;
+            return true;
+        });
+
+        for (int i = 0; i < 4; ++i)
+            tasks.post([&]()
+            {
+                steps_before_task.push_back(steps);
+                std::this_thread::sleep_for(SHORT_PERIOD * 5);
+            });
+        tasks.run_pending();
+
+        EXPECT_EQ(steps_before_task, (std::vector<int>{0, 1, 2, 3}));
+    }
 }
 
 //==============================================================================

@@ -450,10 +450,16 @@ namespace soundcoe
                 return std::unexpected(audio_root.error());
             }
 
+#ifndef __EMSCRIPTEN__
+            // The web build has no threads. Each call runs its own commands there, and update() advances the fades.
+            m_task_thread.start();
+#endif
+
             std::expected<void, error> r;
             m_task_thread.run_and_wait([&]() { r = m_engine.initialize(max_sources); });
             if (!r)
             {
+                m_task_thread.stop();
                 logcoe::shutdown();
                 return r;
             }
@@ -480,6 +486,7 @@ namespace soundcoe
                     m_cache_index = cache_index();
                 }
                 m_task_thread.run_and_wait([this]() { m_engine.shutdown(); });
+                m_task_thread.stop();
                 logcoe::shutdown();
                 return r;
             }

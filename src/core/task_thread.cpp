@@ -16,21 +16,24 @@ namespace soundcoe
                 tasks.swap(m_tasks);
             }
 
+            // Many small posts would otherwise run the step once per post.
+            auto run_due_step = [this]()
+            {
+                auto now = std::chrono::steady_clock::now();
+                if (!m_step_active || now < m_next_step) return;
+
+                m_next_step = now + m_period;
+                m_step_active = m_step();
+            };
+
             for (auto &task : tasks)
             {
                 task();
                 task = nullptr; // a task can hold a lot of memory, don't keep it until the batch ends
+                m_step_active = true;
+                run_due_step(); // a long batch must not hold the step back
             }
-
-            if (!tasks.empty()) m_step_active = true;
-
-            // Many small posts would otherwise run the step once per post.
-            auto now = std::chrono::steady_clock::now();
-            if (m_step_active && now >= m_next_step)
-            {
-                m_next_step = now + m_period;
-                m_step_active = m_step();
-            }
+            run_due_step();
 
             if (!m_step_active) return std::nullopt;
             return m_next_step;

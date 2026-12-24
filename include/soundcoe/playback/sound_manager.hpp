@@ -7,7 +7,6 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
-#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -42,10 +41,10 @@ namespace soundcoe
             std::unordered_map<music_handle, sound_state> m_music;
         };
 
+        // Not thread-safe. Only the commands and the step of audio_frontend use it.
         class sound_manager
         {
             resource_manager m_resource_manager;
-            std::mutex m_mutex;
             std::unordered_map<sound_handle, active_audio> m_active_sounds;
             std::unordered_map<music_handle, active_audio> m_active_music;
 
@@ -97,8 +96,6 @@ namespace soundcoe
             void update_all_music_pitch();
             void update_all_pitch();
 
-            [[nodiscard]] std::expected<void, error> set_listener_position_impl(const vec3 &position);
-            [[nodiscard]] std::expected<void, error> set_listener_velocity_impl(const vec3 &velocity);
             [[nodiscard]] std::expected<void, error> set_listener_orientation_impl(const vec3 &forward, const vec3 &up);
 
             [[nodiscard]] std::expected<void, error> fade_to_volume(

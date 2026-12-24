@@ -8,14 +8,11 @@
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
-#include <chrono>
 #include <cstddef>
 #include <expected>
 #include <filesystem>
 #include <functional>
-#include <future>
 #include <string>
-#include <thread>
 #include <vector>
 
 using namespace soundcoe;
@@ -243,54 +240,6 @@ TEST_F(ResourceManagerTests, Buffers)
 
         EXPECT_TRUE(upload("test1.wav"));
         EXPECT_TRUE(m_resource_manager.get_buffer("test1.wav"));
-    }
-}
-
-//==============================================================================
-//                                 Concurrency
-//==============================================================================
-
-TEST_F(ResourceManagerTests, Concurrency)
-{
-    // Test 1: sources acquired from several threads
-    {
-        const int num_threads = 3;
-        std::vector<sound_priority> priorities = {sound_priority::low, sound_priority::medium, sound_priority::high};
-        std::vector<std::future<std::vector<std::reference_wrapper<sound_source>>>> futures;
-
-        for (int i = 0; i < num_threads; ++i)
-        {
-            auto priority = priorities[i];
-            auto future = std::async(std::launch::async, [&, priority]()
-            {
-                std::vector<std::reference_wrapper<sound_source>> sources;
-                for (int j = 0; j < 2; ++j)
-                {
-                    std::size_t pool_index;
-                    auto source_opt = m_resource_manager.acquire_source(pool_index, priority);
-                    if (source_opt.has_value()) sources.push_back(source_opt.value());
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                }
-                return sources;
-            });
-            futures.push_back(std::move(future));
-        }
-
-        std::vector<std::reference_wrapper<sound_source>> all_sources;
-        for (auto &future : futures)
-        {
-            auto sources = future.get();
-            all_sources.insert(all_sources.end(), sources.begin(), sources.end());
-        }
-
-        EXPECT_LE(all_sources.size(), 6);
-        EXPECT_GE(all_sources.size(), 4);
-        EXPECT_EQ(m_resource_manager.get_active_source_count(), 4);
-
-        for (auto &source : all_sources)
-            m_resource_manager.release_source(source);
-
-        EXPECT_EQ(m_resource_manager.get_active_source_count(), 0);
     }
 }
 

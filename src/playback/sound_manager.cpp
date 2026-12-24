@@ -137,20 +137,6 @@ namespace soundcoe
             update_all_music_pitch();
         }
 
-        std::expected<void, error> sound_manager::set_listener_position_impl(const vec3 &position)
-        {
-            ALfloat pos[3] = {position.x, position.y, position.z};
-            alListenerfv(AL_POSITION, pos);
-            return error_handler::check_openal_error("Set Listener Position");
-        }
-
-        std::expected<void, error> sound_manager::set_listener_velocity_impl(const vec3 &velocity)
-        {
-            ALfloat vel[3] = {velocity.x, velocity.y, velocity.z};
-            alListenerfv(AL_VELOCITY, vel);
-            return error_handler::check_openal_error("Set Listener Velocity");
-        }
-
         std::expected<void, error> sound_manager::set_listener_orientation_impl(const vec3 &forward, const vec3 &up)
         {
             ALfloat orientation[6] = {forward.x, forward.y, forward.z, up.x, up.y, up.z};
@@ -543,8 +529,6 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::initialize(std::size_t max_sources)
         {
-            std::scoped_lock lock(m_mutex);
-
             if (auto r = m_resource_manager.initialize(max_sources); !r) return r;
 
             alListenerf(AL_GAIN, 1.0f);
@@ -553,8 +537,6 @@ namespace soundcoe
 
         void sound_manager::shutdown()
         {
-            std::scoped_lock lock(m_mutex);
-
             m_active_sounds.clear();
             m_active_music.clear();
 
@@ -577,8 +559,6 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::upload_file(const std::string &key, const audio_data &audio_data_)
         {
-            std::scoped_lock lock(m_mutex);
-
             if (auto r = m_resource_manager.upload_buffer(key, audio_data_); !r) return r;
 
             logcoe::info("sound_manager::upload_file: Loaded \"" + key + "\"");
@@ -587,15 +567,11 @@ namespace soundcoe
 
         void sound_manager::unload_file(const std::string &key)
         {
-            std::scoped_lock lock(m_mutex);
-
             m_resource_manager.unload_buffer(key);
         }
 
         bool sound_manager::update()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             auto now = fade_clock::now();
 
             handle_streaming_audio();
@@ -609,8 +585,6 @@ namespace soundcoe
 
         playback_snapshot sound_manager::snapshot()
         {
-            std::scoped_lock lock(m_mutex);
-
             auto read_states = [this](const std::unordered_map<std::size_t, active_audio> &active_audio_)
             {
                 std::unordered_map<std::size_t, sound_state> states;
@@ -628,8 +602,6 @@ namespace soundcoe
         std::expected<void, error> sound_manager::play_sound(
             sound_handle handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
         {
-            std::scoped_lock lock(m_mutex);
-
             return play(m_active_sounds, handle, key, volume, pitch, loop, priority, "play_sound",
                         m_master_sounds_volume, m_master_sounds_pitch, m_sounds_mute);
         }
@@ -643,8 +615,6 @@ namespace soundcoe
                                                                bool loop,
                                                                sound_priority priority)
         {
-            std::scoped_lock lock(m_mutex);
-
             return play(m_active_sounds, handle, key, volume, pitch, loop, priority, "play_sound3d",
                         m_master_sounds_volume, m_master_sounds_pitch, m_sounds_mute, true, position, velocity);
         }
@@ -652,44 +622,32 @@ namespace soundcoe
         std::expected<void, error> sound_manager::play_music(
             music_handle handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
         {
-            std::scoped_lock lock(m_mutex);
-
             return play(m_active_music, handle, key, volume, pitch, loop, priority, "play_music", m_master_music_volume,
                         m_master_music_pitch, m_music_mute);
         }
 
         std::expected<void, error> sound_manager::pause_sound(sound_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_sounds, handle, sound_state::paused, "pause_sound");
         }
 
         std::expected<void, error> sound_manager::pause_music(music_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_music, handle, sound_state::paused, "pause_music");
         }
 
         std::expected<void, error> sound_manager::pause_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation_all(m_active_sounds, sound_state::paused, "pause_all_sounds");
         }
 
         std::expected<void, error> sound_manager::pause_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation_all(m_active_music, sound_state::paused, "pause_all_music");
         }
 
         std::expected<void, error> sound_manager::pause_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             if (auto r = audio_operation_all(m_active_sounds, sound_state::paused, "pause_all"); !r) return r;
 
             return audio_operation_all(m_active_music, sound_state::paused, "pause_all");
@@ -697,36 +655,26 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::resume_sound(sound_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_sounds, handle, sound_state::playing, "resume_sound");
         }
 
         std::expected<void, error> sound_manager::resume_music(music_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_music, handle, sound_state::playing, "resume_music");
         }
 
         std::expected<void, error> sound_manager::resume_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation_all(m_active_sounds, sound_state::playing, "resume_all_sounds");
         }
 
         std::expected<void, error> sound_manager::resume_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation_all(m_active_music, sound_state::playing, "resume_all_music");
         }
 
         std::expected<void, error> sound_manager::resume_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             if (auto r = audio_operation_all(m_active_sounds, sound_state::playing, "resume_all"); !r) return r;
 
             return audio_operation_all(m_active_music, sound_state::playing, "resume_all");
@@ -734,36 +682,26 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::stop_sound(sound_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_sounds, handle, sound_state::stopped, "stop_sound");
         }
 
         std::expected<void, error> sound_manager::stop_music(music_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_music, handle, sound_state::stopped, "stop_music");
         }
 
         std::expected<void, error> sound_manager::stop_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation_all(m_active_sounds, sound_state::stopped, "stop_all_sounds");
         }
 
         std::expected<void, error> sound_manager::stop_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation_all(m_active_music, sound_state::stopped, "stop_all_music");
         }
 
         std::expected<void, error> sound_manager::stop_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             if (auto r = audio_operation_all(m_active_sounds, sound_state::stopped, "stop_all"); !r) return r;
 
             return audio_operation_all(m_active_music, sound_state::stopped, "stop_all");
@@ -771,46 +709,34 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::set_sound_volume(sound_handle handle, float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_volume(m_active_sounds, handle, "set_sound_volume", volume, m_master_sounds_volume,
                                     m_sounds_mute);
         }
 
         std::expected<void, error> sound_manager::set_music_volume(music_handle handle, float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_volume(m_active_music, handle, "set_music_volume", volume, m_master_music_volume,
                                     m_music_mute);
         }
 
         std::expected<void, error> sound_manager::set_sound_pitch(sound_handle handle, float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_pitch(m_active_sounds, handle, "set_sound_pitch", pitch, m_master_sounds_pitch);
         }
 
         std::expected<void, error> sound_manager::set_music_pitch(music_handle handle, float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_pitch(m_active_music, handle, "set_music_pitch", pitch, m_master_music_pitch);
         }
 
         std::expected<void, error> sound_manager::set_sound_position(sound_handle handle, const vec3 &position)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_property(m_active_sounds, handle, property_type::position, "set_sound_position",
                                       position.x, position.y, position.z);
         }
 
         std::expected<void, error> sound_manager::set_sound_velocity(sound_handle handle, const vec3 &velocity)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_property(m_active_sounds, handle, property_type::velocity, "set_sound_velocity",
                                       velocity.x, velocity.y, velocity.z);
         }
@@ -823,8 +749,6 @@ namespace soundcoe
                                                                 bool loop,
                                                                 sound_priority priority)
         {
-            std::scoped_lock lock(m_mutex);
-
             if (auto r = play(m_active_sounds, handle, key, 0.0f, pitch, loop, priority, "fade_in_sound",
                               m_master_sounds_volume, m_master_sounds_pitch, m_sounds_mute);
                 !r)
@@ -844,8 +768,6 @@ namespace soundcoe
                                                                 bool loop,
                                                                 sound_priority priority)
         {
-            std::scoped_lock lock(m_mutex);
-
             if (auto r = play(m_active_music, handle, key, 0.0f, pitch, loop, priority, "fade_in_music",
                               m_master_music_volume, m_master_music_pitch, m_music_mute);
                 !r)
@@ -859,15 +781,11 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::fade_out_sound(sound_handle handle, float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return fade_to_volume(m_active_sounds, handle, 0.0f, duration, "fade_out_sound");
         }
 
         std::expected<void, error> sound_manager::fade_out_music(music_handle handle, float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return fade_to_volume(m_active_music, handle, 0.0f, duration, "fade_out_music");
         }
 
@@ -875,8 +793,6 @@ namespace soundcoe
                                                                        float target_volume,
                                                                        float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return fade_to_volume(m_active_sounds, handle, target_volume, duration, "fade_to_volume_sound");
         }
 
@@ -884,103 +800,77 @@ namespace soundcoe
                                                                        float target_volume,
                                                                        float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return fade_to_volume(m_active_music, handle, target_volume, duration, "fade_to_volume_music");
         }
 
         void sound_manager::set_master_volume(float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_master_volume = volume;
             update_all_volume();
         }
 
         void sound_manager::set_master_sounds_volume(float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_master_sounds_volume = volume;
             update_all_sounds_volume();
         }
 
         void sound_manager::set_master_music_volume(float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_master_music_volume = volume;
             update_all_music_volume();
         }
 
         void sound_manager::set_master_pitch(float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_master_pitch = pitch;
             update_all_pitch();
         }
 
         void sound_manager::set_master_sounds_pitch(float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_master_sounds_pitch = pitch;
             update_all_sounds_pitch();
         }
 
         void sound_manager::set_master_music_pitch(float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_master_music_pitch = pitch;
             update_all_music_pitch();
         }
 
         void sound_manager::mute_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_sounds_mute = true;
             update_all_sounds_volume();
         }
 
         void sound_manager::mute_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_music_mute = true;
             update_all_music_volume();
         }
 
         void sound_manager::mute_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_mute = true;
             update_all_volume();
         }
 
         void sound_manager::unmute_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_sounds_mute = false;
             update_all_sounds_volume();
         }
 
         void sound_manager::unmute_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_music_mute = false;
             update_all_music_volume();
         }
 
         void sound_manager::unmute_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             m_mute = m_sounds_mute = m_music_mute = false;
 
             update_all_volume();
@@ -991,39 +881,33 @@ namespace soundcoe
                                                                   const vec3 &forward,
                                                                   const vec3 &up)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (auto r = set_listener_position_impl(position); !r) return r;
-            if (auto r = set_listener_velocity_impl(velocity); !r) return r;
+            if (auto r = set_listener_position(position); !r) return r;
+            if (auto r = set_listener_velocity(velocity); !r) return r;
 
             return set_listener_orientation_impl(forward, up);
         }
 
         std::expected<void, error> sound_manager::set_listener_position(const vec3 &position)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_listener_position_impl(position);
+            ALfloat pos[3] = {position.x, position.y, position.z};
+            alListenerfv(AL_POSITION, pos);
+            return error_handler::check_openal_error("Set Listener Position");
         }
 
         std::expected<void, error> sound_manager::set_listener_velocity(const vec3 &velocity)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_listener_velocity_impl(velocity);
+            ALfloat vel[3] = {velocity.x, velocity.y, velocity.z};
+            alListenerfv(AL_VELOCITY, vel);
+            return error_handler::check_openal_error("Set Listener Velocity");
         }
 
         std::expected<void, error> sound_manager::set_listener_forward(const vec3 &forward)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_listener_orientation_impl(forward, m_listener_up);
         }
 
         std::expected<void, error> sound_manager::set_listener_up(const vec3 &up)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_listener_orientation_impl(m_listener_forward, up);
         }
     } // namespace internal

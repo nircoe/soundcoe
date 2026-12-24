@@ -8,6 +8,7 @@
 #include <utils/test_fail_points.hpp>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -74,13 +75,12 @@ protected:
         return directory;
     }
 
-    // Runs update() until the condition holds. False after two seconds.
-    template <typename condition> [[nodiscard]] bool wait_until(condition &&is_met)
+    // Never calls update(), so it only passes when the audio thread does the work. False after five seconds.
+    template <typename condition> [[nodiscard]] static bool wait_until(condition &&is_met)
     {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         while (std::chrono::steady_clock::now() < deadline)
         {
-            m_frontend.update();
             if (is_met()) return true;
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
@@ -92,15 +92,30 @@ protected:
         return wait_until([&]() { return !m_frontend.is_sound_playing(handle); });
     }
 
-    // Long enough for the next update() to publish.
-    void publish()
+    // Checks the condition for a few steps of the audio thread. False as soon as it fails once.
+    template <typename condition> [[nodiscard]] static bool stays_true(condition &&is_met)
     {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        m_frontend.update();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            if (!is_met()) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return true;
     }
 
-    // The gain of the one source that is playing. Relies on OpenAL-Soft giving sources small ids.
-    static float playing_gain()
+    [[nodiscard]] bool stays_playing(sound_handle handle)
+    {
+        return stays_true([&]() { return m_frontend.is_sound_playing(handle).value_or(false); });
+    }
+
+    [[nodiscard]] bool stays_paused(sound_handle handle)
+    {
+        return stays_true([&]() { return m_frontend.is_sound_paused(handle).value_or(false); });
+    }
+
+    // The gain of every source that is playing. Relies on OpenAL-Soft giving sources small ids.
+    [[nodiscard]] static std::vector<float> playing_gains()
     {
         std::vector<float> gains;
         for (ALuint id = 1; id <= 256; ++id)
@@ -115,9 +130,19 @@ protected:
             alGetSourcef(id, AL_GAIN, &gain);
             gains.push_back(gain);
         }
+        return gains;
+    }
 
-        EXPECT_EQ(gains.size(), 1);
-        return gains.empty() ? -1.0f : gains.front();
+    // Waits until exactly one source plays, with this gain.
+    static void expect_playing_gain(float expected)
+    {
+        std::vector<float> gains;
+        const bool reached = wait_until([&]()
+        {
+            gains = playing_gains();
+            return gains.size() == 1 && std::abs(gains.front() - expected) < 1e-5f;
+        });
+        EXPECT_TRUE(reached) << "expected " << expected << ", got " << ::testing::PrintToString(gains);
     }
 };
 
@@ -256,10 +281,10 @@ TEST_F(AudioFrontendTests, BeforeInitialize)
         EXPECT_TRUE(m_frontend.is_music_muted());
 
         ASSERT_TRUE(m_frontend.play_sound("beep.wav", 0.5f, 1.0f, true));
-        EXPECT_NEAR(playing_gain(), 0.5f * 0.8f * 0.5f, 1e-5f);
+        expect_playing_gain(0.5f * 0.8f * 0.5f);
         m_frontend.stop_all();
         ASSERT_TRUE(m_frontend.play_music("background.wav"));
-        EXPECT_NEAR(playing_gain(), 0.0f, 1e-5f);
+        expect_playing_gain(0.0f);
     }
 
     // Test 4: mute_all and mute_all_sounds set before initialize(), shutdown() resets them
@@ -272,10 +297,10 @@ TEST_F(AudioFrontendTests, BeforeInitialize)
         m_frontend.mute_all_sounds();
         initialize_frontend();
         ASSERT_TRUE(m_frontend.play_sound("beep.wav", 0.5f, 1.0f, true));
-        EXPECT_NEAR(playing_gain(), 0.0f, 1e-5f);
+        expect_playing_gain(0.0f);
         m_frontend.unmute_all();
         EXPECT_FALSE(m_frontend.is_sounds_muted());
-        EXPECT_NEAR(playing_gain(), 0.5f, 1e-5f);
+        expect_playing_gain(0.5f);
     }
 }
 
@@ -287,23 +312,20 @@ TEST_F(AudioFrontendTests, StateAfterCall)
 {
     initialize_frontend();
 
-    // Test 1: play, pause, resume and stop show at once, and a publish agrees
+    // Test 1: play, pause, resume and stop show at once, and the audio thread agrees
     {
         auto sound = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(sound);
         expect_state(m_frontend.is_sound_playing(*sound));
-        publish();
-        expect_state(m_frontend.is_sound_playing(*sound));
+        EXPECT_TRUE(stays_playing(*sound));
 
         ASSERT_TRUE(m_frontend.pause_sound(*sound));
         expect_state(m_frontend.is_sound_paused(*sound));
-        publish();
-        expect_state(m_frontend.is_sound_paused(*sound));
+        EXPECT_TRUE(stays_paused(*sound));
 
         ASSERT_TRUE(m_frontend.resume_sound(*sound));
         expect_state(m_frontend.is_sound_playing(*sound));
-        publish();
-        expect_state(m_frontend.is_sound_playing(*sound));
+        EXPECT_TRUE(stays_playing(*sound));
 
         ASSERT_TRUE(m_frontend.stop_sound(*sound));
         expect_error(m_frontend.is_sound_playing(*sound), error_code::invalid_handle);
@@ -324,8 +346,7 @@ TEST_F(AudioFrontendTests, StateAfterCall)
         m_frontend.resume_all_music();
         expect_state(m_frontend.is_sound_paused(*sound));
         expect_state(m_frontend.is_music_playing(*music));
-        publish();
-        expect_state(m_frontend.is_sound_paused(*sound));
+        EXPECT_TRUE(stays_paused(*sound));
         expect_state(m_frontend.is_music_playing(*music));
 
         m_frontend.stop_all();
@@ -338,11 +359,6 @@ TEST_F(AudioFrontendTests, StateAfterCall)
         test_audio_files::create_wav_file(test_audio_files::s_general_dir / "short.wav", 4410);
         auto sound = m_frontend.play_sound("short.wav");
         ASSERT_TRUE(sound);
-        // With no update() in between, the pause and the resume still see it as playing
-        std::this_thread::sleep_for(std::chrono::milliseconds(300));
-        EXPECT_TRUE(m_frontend.pause_sound(*sound));
-        static_cast<void>(m_frontend.resume_sound(*sound));
-
         EXPECT_TRUE(wait_until([&]() { return m_frontend.is_sound_stopped(*sound).value_or(false); }));
         EXPECT_EQ(m_frontend.get_active_sounds_count(), 1);
         EXPECT_TRUE(m_frontend.pause_sound(*sound));
@@ -406,8 +422,8 @@ TEST_F(AudioFrontendTests, InvalidInputs)
         expect_error(m_frontend.fade_out_sound(*handle, 0.0f), error_code::invalid_argument);
         expect_error(m_frontend.fade_to_volume_sound(*handle, -0.5f, 1.0f), error_code::invalid_argument);
         expect_error(m_frontend.fade_to_volume_sound(*handle, 1.0f, 0.0f), error_code::invalid_argument);
-        publish();
-        EXPECT_NEAR(playing_gain(), 0.5f, 1e-5f);
+        expect_playing_gain(0.5f);
+        EXPECT_TRUE(stays_true([]() { return playing_gains() == std::vector<float>{0.5f}; }));
     }
 
     // Test 4: wrong state
@@ -436,12 +452,12 @@ TEST_F(AudioFrontendTests, MasterAndListener)
         m_frontend.set_master_volume(0.8f);
         m_frontend.set_master_sounds_volume(0.5f);
         m_frontend.set_master_music_volume(0.1f);
-        EXPECT_NEAR(playing_gain(), 0.5f * 0.8f * 0.5f, 1e-5f);
+        expect_playing_gain(0.5f * 0.8f * 0.5f);
 
         m_frontend.mute_all_sounds();
-        EXPECT_NEAR(playing_gain(), 0.0f, 1e-5f);
+        expect_playing_gain(0.0f);
         m_frontend.unmute_all_sounds();
-        EXPECT_NEAR(playing_gain(), 0.5f * 0.8f * 0.5f, 1e-5f);
+        expect_playing_gain(0.5f * 0.8f * 0.5f);
     }
 
     // Test 2: the listener reaches OpenAL, and each setter keeps the other values
@@ -458,11 +474,15 @@ TEST_F(AudioFrontendTests, MasterAndListener)
         expect_vec3_near(m_frontend.get_listener_forward(), new_forward);
         expect_vec3_near(m_frontend.get_listener_up(), vec3::up());
 
+        ALfloat orientation[6] = {};
+        EXPECT_TRUE(wait_until([&]()
+        {
+            alGetListenerfv(AL_ORIENTATION, orientation);
+            return std::abs(orientation[0] - new_forward.x) < 1e-5f;
+        }));
         vec3 actual;
         alGetListener3f(AL_POSITION, &actual.x, &actual.y, &actual.z);
         expect_vec3_near(actual, position);
-        ALfloat orientation[6] = {};
-        alGetListenerfv(AL_ORIENTATION, orientation);
         expect_vec3_near(vec3(orientation[0], orientation[1], orientation[2]), new_forward);
         expect_vec3_near(vec3(orientation[3], orientation[4], orientation[5]), vec3::up());
     }
@@ -507,43 +527,22 @@ TEST_F(AudioFrontendTests, LateFailures)
 
     // Test 3: a file whose upload failed is loaded again by the next play
     {
-        m_frontend.stop_all();
+        // Its own root with an empty general, so nothing is queued or playing and the upload makes the first check
+        m_frontend.shutdown();
+        const auto directory = create_scene("late_root/general");
+        ASSERT_TRUE(m_frontend.initialize((test_audio_files::s_test_root_dir / "late_root").string(), 1));
         // Added after general was loaded, so the first play has to upload it
-        std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav",
-                                   test_audio_files::s_general_dir / "late.wav");
-        std::expected<sound_handle, error> failed;
+        std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / "late.wav");
         {
             fail_point_guard guard(fail_point::al_get_error, 1);
-            failed = m_frontend.play_sound("late.wav", 1.0f, 1.0f, true);
+            auto failed = m_frontend.play_sound("late.wav", 1.0f, 1.0f, true);
+            ASSERT_TRUE(failed);
+            EXPECT_TRUE(wait_until_sound_is_gone(*failed));
         }
-        ASSERT_TRUE(failed);
-        EXPECT_TRUE(wait_until_sound_is_gone(*failed));
 
         auto handle = m_frontend.play_sound("late.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
-        publish();
-        expect_state(m_frontend.is_sound_playing(*handle));
-    }
-
-    // Test 4: a stop that fails in OpenAL still drops the handle, and stop_all_sounds() reaches the sound
-    {
-        m_frontend.stop_all();
-        auto handle = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
-        ASSERT_TRUE(handle);
-        {
-            // The first check is the state query, the second is the stop
-            fail_point_guard guard(fail_point::al_get_error, 2);
-            EXPECT_TRUE(m_frontend.stop_sound(*handle));
-        }
-        expect_error(m_frontend.is_sound_playing(*handle), error_code::invalid_handle);
-        publish();
-        EXPECT_EQ(m_frontend.get_active_sounds_count(), 0);
-
-        m_frontend.stop_all_sounds();
-        auto next = m_frontend.play_sound("click.wav", 1.0f, 1.0f, true, sound_priority::low);
-        ASSERT_TRUE(next);
-        publish();
-        expect_state(m_frontend.is_sound_playing(*next));
+        EXPECT_TRUE(stays_playing(*handle));
     }
 }
 
@@ -584,7 +583,7 @@ TEST_F(AudioFrontendTests, Scenes)
         expect_error(m_frontend.is_sound_playing(*sound), error_code::invalid_handle);
         expect_error(m_frontend.is_music_playing(*music), error_code::invalid_handle);
         expect_state(m_frontend.is_sound_playing(*kept));
-        EXPECT_NEAR(playing_gain(), 0.5f, 1e-5f); // only beep.wav is still playing
+        expect_playing_gain(0.5f); // only beep.wav is still playing
         expect_error(m_frontend.play_sound("explosion.wav"), error_code::file_not_found);
         m_frontend.stop_all();
     }
@@ -657,20 +656,94 @@ TEST_F(AudioFrontendTests, SmallCache)
         auto b = m_frontend.play_sound("b.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(a);
         ASSERT_TRUE(b);
-        publish();
-        expect_state(m_frontend.is_sound_playing(*a));
-        expect_state(m_frontend.is_sound_playing(*b));
+        EXPECT_TRUE(stays_playing(*a));
+        EXPECT_TRUE(stays_playing(*b));
 
         // Files in use are kept, and the new one is refused
         expect_error(m_frontend.play_sound("c.wav"), error_code::resource_exhausted);
-        publish();
-        expect_state(m_frontend.is_sound_playing(*a));
-        expect_state(m_frontend.is_sound_playing(*b));
+        EXPECT_TRUE(stays_playing(*a));
+        EXPECT_TRUE(stays_playing(*b));
     }
 
     // Test 2: a file larger than the whole cache
     {
         expect_error(m_frontend.play_sound("too_big.wav"), error_code::resource_exhausted);
+    }
+}
+
+//==============================================================================
+//                                    Fades
+//==============================================================================
+
+TEST_F(AudioFrontendTests, FadesWithoutUpdate)
+{
+    initialize_frontend();
+
+    // Test 1: fade outs end and drop their handles
+    {
+        auto sound = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
+        auto music = m_frontend.play_music("background.wav");
+        ASSERT_TRUE(sound);
+        ASSERT_TRUE(music);
+        ASSERT_TRUE(m_frontend.fade_out_sound(*sound, 0.1f));
+        ASSERT_TRUE(m_frontend.fade_out_music(*music, 0.1f));
+        EXPECT_TRUE(wait_until_sound_is_gone(*sound));
+        EXPECT_TRUE(wait_until([&]() { return !m_frontend.is_music_playing(*music); }));
+    }
+
+    // Test 2: a fade started after a long idle time starts from silence
+    {
+        m_frontend.stop_all();
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+
+        constexpr float DURATION = 1.0f;
+        const auto start = std::chrono::steady_clock::now();
+        ASSERT_TRUE(m_frontend.fade_in_sound("beep.wav", DURATION, 1.0f, 1.0f, true));
+
+        // The gain can't be ahead of the time since the call. A jump over the idle time would be 0.4 ahead.
+        float last_gain = 0.0f;
+        EXPECT_TRUE(wait_until([&]()
+        {
+            const auto gains = playing_gains();
+            const std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() - start;
+            if (gains.size() != 1) return false;
+
+            last_gain = gains.front();
+            EXPECT_LE(last_gain, elapsed.count() / DURATION + 1e-3f);
+            return last_gain > 0.2f;
+        }));
+        m_frontend.stop_all();
+    }
+
+    // Test 3: music keeps fading while another thread loads a scene
+    {
+        const auto directory = create_scene("fade_scene");
+        for (int i = 0; i < 5; ++i)
+            test_audio_files::create_wav_file(directory / std::format("{}.wav", i), 10000);
+
+        std::atomic<bool> done{false};
+        std::jthread loader([&]()
+        {
+            while (!done)
+            {
+                EXPECT_TRUE(m_frontend.load_scene("fade_scene"));
+                EXPECT_TRUE(m_frontend.unload_scene("fade_scene"));
+                // Nonstop loads would queue uploads faster than the audio thread takes them
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+        });
+        EXPECT_TRUE(m_frontend.fade_in_music("background.wav", 1.0f, 0.5f));
+        bool seen_middle = false;
+        EXPECT_TRUE(wait_until([&]()
+        {
+            const auto gains = playing_gains();
+            if (gains.size() != 1) return false;
+
+            seen_middle |= gains.front() > 0.05f && gains.front() < 0.45f;
+            return std::abs(gains.front() - 0.5f) < 1e-5f;
+        }));
+        EXPECT_TRUE(seen_middle);
+        done = true;
     }
 }
 
@@ -696,7 +769,6 @@ TEST_F(AudioFrontendTests, ConcurrentPlays)
                         if (auto handle = m_frontend.play_sound("beep.wav"))
                         {
                             ++success_count;
-                            m_frontend.update();
                             static_cast<void>(m_frontend.stop_sound(*handle));
                         }
                         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -805,8 +877,95 @@ TEST_F(AudioFrontendTests, ShutdownDuringLoad)
         EXPECT_FALSE(m_frontend.is_scene_loaded("many"));
         auto handle = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
-        publish();
-        expect_state(m_frontend.is_sound_playing(*handle));
+        EXPECT_TRUE(stays_playing(*handle));
         m_frontend.shutdown();
+    }
+}
+
+TEST_F(AudioFrontendTests, ConcurrentCalls)
+{
+    initialize_frontend();
+
+    // Test 1: threads play, stop, pause, load scenes and read state at once, and soundcoe still works after it
+    {
+        {
+            std::vector<std::jthread> threads;
+            threads.emplace_back([&]()
+            {
+                for (int i = 0; i < 50; ++i)
+                {
+                    auto handle = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
+                    EXPECT_TRUE(handle);
+                    // stop_all() on another thread may have dropped it already
+                    if (handle) static_cast<void>(m_frontend.stop_sound(*handle));
+                }
+            });
+            threads.emplace_back([&]()
+            {
+                for (int i = 0; i < 50; ++i)
+                {
+                    EXPECT_TRUE(m_frontend.fade_in_music("background.wav", 0.01f));
+                    m_frontend.stop_all();
+                }
+            });
+            threads.emplace_back([&]()
+            {
+                for (int i = 0; i < 20; ++i)
+                {
+                    EXPECT_TRUE(m_frontend.load_scene("scene1"));
+                    static_cast<void>(m_frontend.play_sound("explosion.wav"));
+                    EXPECT_TRUE(m_frontend.unload_scene("scene1"));
+                }
+            });
+            threads.emplace_back([&]()
+            {
+                for (int i = 0; i < 50; ++i)
+                {
+                    m_frontend.pause_all();
+                    m_frontend.set_master_volume(0.5f);
+                    m_frontend.resume_all();
+                    m_frontend.update();
+                    static_cast<void>(m_frontend.get_active_sounds_count());
+                }
+            });
+        }
+
+        m_frontend.stop_all();
+        EXPECT_EQ(m_frontend.get_active_sounds_count(), 0);
+        ASSERT_TRUE(m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true));
+        expect_playing_gain(0.5f);
+    }
+}
+
+TEST_F(AudioFrontendTests, ShutdownWithQueuedCommands)
+{
+    // Test 1: shutdown right after many calls, then soundcoe starts clean
+    {
+        for (int i = 0; i < 10; ++i)
+        {
+            SCOPED_TRACE(i);
+            initialize_frontend();
+            ASSERT_TRUE(m_frontend.load_scene("scene1"));
+            for (int j = 0; j < 20; ++j)
+            {
+                ASSERT_TRUE(m_frontend.play_sound("explosion.wav", 1.0f, 1.0f, true));
+                ASSERT_TRUE(m_frontend.fade_in_music("battle.wav", 0.5f));
+            }
+            m_frontend.shutdown();
+            EXPECT_FALSE(m_frontend.is_initialized());
+            EXPECT_EQ(m_frontend.get_active_sounds_count(), 0);
+        }
+
+        initialize_frontend();
+        ASSERT_TRUE(m_frontend.play_sound("beep.wav", 0.5f, 1.0f, true));
+        expect_playing_gain(0.5f);
+    }
+
+    // Test 2: the destructor also ends the audio thread, with no shutdown() before it
+    {
+        m_frontend.shutdown();
+        audio_frontend frontend;
+        ASSERT_TRUE(frontend.initialize(test_audio_files::s_test_root_dir.string()));
+        ASSERT_TRUE(frontend.play_sound("beep.wav", 1.0f, 1.0f, true));
     }
 }

@@ -81,8 +81,8 @@ namespace soundcoe
     [[nodiscard]] bool is_scene_loaded(const std::string &scene_name);
 
     /**
-     * Call once per frame. Fades only advance when it runs. It also finds the sound effects and music tracks that ended
-     * or were cut off.
+     * Call once per frame. Web has no audio thread, so there it advances the fades and finds the sound effects and
+     * music tracks that ended or were cut off. On other platforms it does nothing.
      */
     void update();
 
@@ -254,10 +254,10 @@ namespace soundcoe
 
     /**
      * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene and fades it in from silence to
-     * volume over duration seconds. The fade advances in update(). When max_sources (set in initialize()) are all in
-     * use, the lowest priority sound effect or music track is stopped to make room, and its handle becomes invalid
-     * shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't play and its own
-     * handle becomes invalid shortly after.
+     * volume over duration seconds. On web the fade advances in update(). When max_sources (set in initialize()) are
+     * all in use, the lowest priority sound effect or music track is stopped to make room, and its handle becomes
+     * invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't play and its
+     * own handle becomes invalid shortly after.
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
      * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
@@ -270,7 +270,7 @@ namespace soundcoe
 
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene and fades it in from silence to
-     * volume over duration seconds. Loops by default. The fade advances in update(). When max_sources (set in
+     * volume over duration seconds. Loops by default. On web the fade advances in update(). When max_sources (set in
      * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room, and its
      * handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't
      * play and its own handle becomes invalid shortly after.
@@ -285,22 +285,22 @@ namespace soundcoe
                                                                    sound_priority priority = sound_priority::critical);
 
     /**
-     * Fades a sound effect to silence over duration seconds, then stops it. The fade advances in update(), and the
+     * Fades a sound effect to silence over duration seconds, then stops it. On web the fade advances in update(). The
      * handle can't be used once it ends.
      * Errors: invalid_handle, invalid_argument (duration <= 0), invalid_state (paused or stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_out_sound(sound_handle handle, float duration);
 
     /**
-     * Fades a music track to silence over duration seconds, then stops it. The fade advances in update(), and the
+     * Fades a music track to silence over duration seconds, then stops it. On web the fade advances in update(). The
      * handle can't be used once it ends.
      * Errors: invalid_handle, invalid_argument (duration <= 0), invalid_state (paused or stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_out_music(music_handle handle, float duration);
 
     /**
-     * Fades a sound effect from its current volume to target_volume over duration seconds. The fade advances in
-     * update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
+     * Fades a sound effect from its current volume to target_volume over duration seconds. On web the fade
+     * advances in update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
      * Errors: invalid_handle, invalid_argument (duration <= 0 or target_volume < 0), invalid_state (paused or
      * stopped).
      */
@@ -309,8 +309,8 @@ namespace soundcoe
                                                                   float duration);
 
     /**
-     * Fades a music track from its current volume to target_volume over duration seconds. The fade advances in
-     * update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
+     * Fades a music track from its current volume to target_volume over duration seconds. On web the fade
+     * advances in update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
      * Errors: invalid_handle, invalid_argument (duration <= 0 or target_volume < 0), invalid_state (paused or
      * stopped).
      */
