@@ -111,7 +111,8 @@ Otherwise the lowest-priority, oldest source is stopped and taken, unless every 
 - **audio_context**: OpenAL device and context management
 - **error_handler**: Creates and logs `error` values (`make_error`)
 - **error**: `error_code` enum and the `error` struct (code and message), in `core/error.hpp`
-- **fail_point**: Test-only hook that makes chosen OpenAL calls fail. Compiled in when `SOUNDCOE_BUILD_TESTS=ON`
+- **fail_point**: Test-only hook that makes chosen OpenAL calls fail. \
+  Compiled in when `SOUNDCOE_BUILD_TESTS=ON`
 - **Types**: 3D math (vec3) and audio enumerations
 
 ## Threading
@@ -130,9 +131,9 @@ The audio thread runs commands in the order they were posted. \
 While something is playing or fading, it also runs a step about every 10 ms, which advances the fades and copies the
 real playback states back to the frontend.
 
-Some failures show up only after the call returned: OpenAL errors, and a full source pool where every source
-outranks the new sound. \
-They are logged, and the handle becomes invalid. \
+Some failures show up only after the call returned. \
+A sound that can't start (OpenAL error, or every source outranks it) is logged and its handle becomes invalid. \
+Other OpenAL errors are only logged. \
 A handle whose source was taken by a new sound becomes invalid too.
 
 `update()` does nothing on native platforms.
@@ -162,23 +163,20 @@ Dependencies come from FetchContent, with backend setup in `cmake/openal_soft.cm
 ### Supported Platforms
 
 #### Windows
-- **Primary Backends**: WASAPI, DirectSound, WinMM
-- **Optional Backends**: PortAudio
-- **Configuration**: User-configurable via `SOUNDCOE_ENABLE_*` CMake options
+WASAPI, DirectSound and WinMM are the primary backends, PortAudio is optional. \
+Choose them with the `SOUNDCOE_ENABLE_*` CMake options.
 
 #### macOS
-- **Backend**: CoreAudio (native to Apple platforms)
-- **Configuration**: Automatic, no user configuration needed
+CoreAudio is selected automatically.
 
 #### Linux/Unix
-- **Primary Backends**: ALSA, PulseAudio, PipeWire
-- **Optional Backends**: OSS, JACK, PortAudio
-- **Configuration**: User-configurable via `SOUNDCOE_ENABLE_*` CMake options
-- **Other UNIX**: FreeBSD and similar systems use OpenAL-Soft backend autodetection
+ALSA, PulseAudio and PipeWire are the primary backends, OSS, JACK and PortAudio are optional. \
+Choose them with the `SOUNDCOE_ENABLE_*` CMake options. \
+FreeBSD and similar systems use [OpenAL-Soft](https://github.com/kcat/openal-soft) backend autodetection.
 
 #### WebAssembly/Emscripten
-- **Backend**: Emscripten's built-in OpenAL (WebAudio). OpenAL-Soft is not fetched, so there is no NULL backend
-- **Configuration**: Automatic detection via `CMAKE_SYSTEM_NAME=Emscripten`
+The web build uses Emscripten's built-in OpenAL (WebAudio), detected from `CMAKE_SYSTEM_NAME=Emscripten`. \
+[OpenAL-Soft](https://github.com/kcat/openal-soft) is not fetched, so there is no NULL backend.
 
 #### Other Backends
 SDL2/SDL3 and WAVE have no `SOUNDCOE_ENABLE_*` options. \
@@ -224,8 +222,10 @@ FetchContent_MakeAvailable(soundcoe)  # or gamecoe
 cmake -B build -DSOUNDCOE_ONLY_NULL_BACKEND=ON
 ALSOFT_DRIVERS=null ./build/tests/soundcoe_tests
 ```
-`ALSOFT_DRIVERS=null` is needed because OpenAL-Soft skips the null backend by default. \
-`SOUNDCOE_AUTODETECT_BACKENDS=ON` lets OpenAL-Soft pick whatever backends it finds. \
+`ALSOFT_DRIVERS=null` is needed because [OpenAL-Soft](https://github.com/kcat/openal-soft) skips the null backend
+by default. \
+`SOUNDCOE_AUTODETECT_BACKENDS=ON` lets [OpenAL-Soft](https://github.com/kcat/openal-soft) pick whatever backends
+it finds. \
 The two options cannot both be ON.
 
 **Notes:**
@@ -243,13 +243,14 @@ The two options cannot both be ON.
 - Only the source pool is fixed in size, buffer memory is unbounded unless a cache limit is set.
 - When a new file doesn't fit the cache limit, files that aren't in use are evicted, the one used longest ago first.
 - A file is in use while a handle refers to it, a finished sound included until it is stopped or its source is reused.
-- A file that still doesn't fit gives `resource_exhausted` and nothing is evicted.
+- A file that still doesn't fit evicts nothing. \
+  `play_*` and `fade_in_*` return `resource_exhausted`, `load_scene` logs and skips it.
 - Only `unload_scene` removes a file that is in use. \
   It stops what plays from it.
 
 ## Error Handling
 
-Logging goes through [logcoe](https://github.com/nircoe/logcoe) (optional, `SOUNDCOE_USE_LOGCOE`). \
+Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_USE_LOGCOE`, off by default). \
 Messages are prefixed `Class::method`.
 
 Fallible functions return `std::expected<T, error>`. \

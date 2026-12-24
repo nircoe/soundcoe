@@ -24,7 +24,7 @@ Thread-safe, single include.
 
 These are fetched automatically:
 - [OpenAL-Soft](https://github.com/kcat/openal-soft): audio backend (web uses Emscripten's OpenAL)
-- [logcoe](https://github.com/nircoe/logcoe): logging
+- [logcoe](https://github.com/nircoe/logcoe): logging, only with `set(SOUNDCOE_USE_LOGCOE ON)` (off by default)
 - [testcoe](https://github.com/nircoe/testcoe): test framework, only when building the tests
 
 ## Quick Start
@@ -96,9 +96,9 @@ Functions that can fail return `std::expected<T, soundcoe::error>` (`std::expect
 is no value). \
 Check the result before using it. \
 The error has a `code` (a `soundcoe::error_code`) and a `message`. \
-Errors are also logged once when they happen.
+With logging on, errors are also logged once when they happen.
 
-`play_*` returns before the sound starts. \
+Except on web, `play_*` returns before the sound starts. \
 If it can't start (OpenAL error, or all sources taken by higher priorities), that is logged and the handle becomes
 invalid.
 
@@ -144,5 +144,7 @@ WAV, OGG and MP3 (`.wav`, `.ogg`, `.mp3`), mono or stereo.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) file for details. Third-party dependency licenses (notably
-OpenAL-Soft's LGPL v2) are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT License, see [LICENSE](LICENSE) file for details. \
+Third-party dependency licenses (notably
+[OpenAL-Soft](https://github.com/kcat/openal-soft)'s LGPL v2) are documented in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

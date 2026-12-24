@@ -9,7 +9,7 @@
 - Resource management with pooling, priority allocation, handle-based cleanup and caching
 - Cross-platform support (Windows, Linux, macOS, WebAssembly/Emscripten) with OpenAL backend
 - Typed error handling with `std::expected` and `error_code`
-- Dedicated audio thread, so game threads don't wait on OpenAL
+- Dedicated audio thread, so game threads don't wait on OpenAL (except on web)
 
 ## Future Plans
 
@@ -28,7 +28,8 @@
 
 ## Feature Requests
 
-Have an idea for soundcoe? Please open an issue on GitHub with the "enhancement" label.
+Have an idea for soundcoe? \
+Please open an issue on GitHub with the "enhancement" label.
 
 ## Versioning
 

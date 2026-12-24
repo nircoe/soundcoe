@@ -45,7 +45,8 @@ soundcoe/
   with Clang.
 - A Format Check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
 - A Coverage job (Linux GCC) reports test coverage, see below.
-- Web is build-only. Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
+- Web is build-only. \
+  Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
 
 The null backend has no audible output, so verify playback locally.
 
@@ -59,7 +60,8 @@ The floor sits just under the current numbers and can be raised later.
 
 - The job summary has a per-file table of line, function and branch coverage.
 - The full HTML report is one file with per-line detail and opens in the browser.
-- On PRs from this repo, a comment shows the totals and links the report. It updates in place on each push.
+- On PRs from this repo, a comment shows the totals and links the report. \
+  It updates in place on each push. \
   PRs from forks and from Dependabot get no comment, their token is read-only.
 
 Check that the lines you add or change are covered by your tests, or say why not in the PR.
@@ -67,7 +69,8 @@ Check that the lines you add or change are covered by your tests, or say why not
 ## Making Changes
 
 ### Code Style
-- Formatting follows `.clang-format`. CI checks it, and `git clang-format` formats your changed lines before you push
+- Formatting follows `.clang-format`. \
+  CI checks it, and `git clang-format` formats your changed lines before you push
 - Follow existing naming conventions:
   - File names: `snake_case`
   - Classes/structs/enums (types and enumerators): `snake_case`
@@ -77,17 +80,20 @@ Check that the lines you add or change are covered by your tests, or say why not
   - Globals: `g_snake_case`
 
   Sometimes a parameter's natural name collides with its own type name under this all-snake_case
-  scheme, like a `vec3` parameter that would naturally be called `vec3`. In that case, add a
+  scheme, like a `vec3` parameter that would naturally be called `vec3`. \
+  In that case, add a
   trailing underscore to the parameter name (`vec3_`), never a leading one (those are reserved for
   the compiler) and never an `m_`/`s_`/`g_` prefix (those already mean something else).
 - Keep lines up to 120 characters
 
 ### Error Handling
-- `error_handler::make_error(code, message)` is the only place an error is created. It logs once and returns an `error`
+- `error_handler::make_error(code, message)` is the only place an error is created. \
+  It logs once and returns an `error`
 - Pass an error up with `return std::unexpected(r.error());`, never log it again
 - Operations that succeed or fail return `std::expected<void, error>`, functions that produce a value return
   `std::expected<T, error>`
-- Every function returning `std::expected` or `error` is `[[nodiscard]]`. To drop an already-logged failure on purpose,
+- Every function returning `std::expected` or `error` is `[[nodiscard]]`. \
+  To drop an already-logged failure on purpose,
   write `static_cast<void>(expr);`
 - Plain getters and cheap queries return plain values, not `std::expected`
 - No exceptions in `src/`
@@ -109,9 +115,11 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 - `SoundManagerTests` drive `sound_manager` directly, with no audio thread. \
   Fail point tests of playback belong there,
   because a running audio thread also makes OpenAL calls, so "fail call N" would be random
-- To test an OpenAL or ALC failure, use a fail point (`core/fail_point.hpp`). It exists only when
+- To test an OpenAL or ALC failure, use a fail point (`core/fail_point.hpp`). \
+  It exists only when
   `SOUNDCOE_BUILD_TESTS=ON`, and `should_fail(point)` is always false otherwise
-- In a test, arm a point with `fail_point_guard` from `tests/utils/test_fail_points.hpp`. It fails the nth call to that
+- In a test, arm a point with `fail_point_guard` from `tests/utils/test_fail_points.hpp`. \
+  It fails the nth call to that
   point once and disarms on scope exit
 - `sweep_fail_point` runs a scenario with the point armed for call 1, 2, 3 and so on, so every call site is covered
 - To cover a new OpenAL call, add a `fail_point` entry and check `should_fail` next to the call
@@ -132,7 +140,8 @@ Format:
 
 Style rules:
 - Header: `[Category]: Action description`
-- Categories, for example: API, Build, Feature, Docs, Production, Fix, CI, Core, Syntax. Use a new one if none fits
+- Categories, for example: API, Build, Feature, Docs, Production, Fix, CI, Core, Syntax. \
+  Use a new one if none fits
 - Action verbs: "Add", "Implement", "Fix", "Update", "Remove"
 - Bullet points: Group related features, start with action verbs
 
