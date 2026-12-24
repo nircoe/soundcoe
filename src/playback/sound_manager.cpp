@@ -654,7 +654,7 @@ namespace soundcoe
             if (std::filesystem::exists(general_audio_directory, ec) &&
                 std::filesystem::is_directory(general_audio_directory, ec))
             {
-                if (auto r = m_resource_manager.preload_directory("general"); !r)
+                if (auto r = m_resource_manager.load_directory("general"); !r)
                 {
                     m_resource_manager.shutdown();
                     return fail(r.error());
@@ -711,11 +711,11 @@ namespace soundcoe
             return m_initialized;
         }
 
-        std::expected<void, error> sound_manager::preload_scene(const std::string &scene_name)
+        std::expected<void, error> sound_manager::load_scene(const std::string &scene_name)
         {
             std::lock_guard<std::mutex> lock(m_mutex);
 
-            return m_resource_manager.preload_directory(scene_name);
+            return m_resource_manager.load_directory(scene_name);
         }
 
         std::expected<void, error> sound_manager::unload_scene(const std::string &scene_name)

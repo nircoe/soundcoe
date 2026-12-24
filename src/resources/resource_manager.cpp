@@ -100,31 +100,30 @@ namespace soundcoe
             return m_initialized;
         }
 
-        std::expected<void, error> resource_manager::preload_directory(const std::string &subdirectory)
+        std::expected<void, error> resource_manager::load_directory(const std::string &subdirectory)
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized) return not_initialized("preload_directory");
+            if (!m_initialized) return not_initialized("load_directory");
 
             if (subdirectory.empty())
                 return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    "resource_manager::preload_directory: Cannot preload empty subdirectory - "
-                    "this would load the entire audio root directory"));
+                    error_code::invalid_argument, "resource_manager::load_directory: Cannot load empty subdirectory - "
+                                                  "this would load the entire audio root directory"));
 
             std::filesystem::path full_path = m_audio_root_directory / normalize_path(subdirectory);
             std::error_code ec;
             bool is_directory = std::filesystem::exists(full_path, ec) && std::filesystem::is_directory(full_path, ec);
             if (ec)
                 return std::unexpected(
-                    error_handler::make_filesystem_error("resource_manager::preload_directory", subdirectory, ec));
+                    error_handler::make_filesystem_error("resource_manager::load_directory", subdirectory, ec));
             if (!is_directory)
                 return std::unexpected(error_handler::make_error(
                     error_code::directory_not_found,
-                    "resource_manager::preload_directory: Not a directory: \"" + subdirectory + "\""));
+                    "resource_manager::load_directory: Not a directory: \"" + subdirectory + "\""));
 
             if (is_directory_loaded_impl(subdirectory))
             {
-                logcoe::warning("resource_manager::preload_directory: Directory is already loaded: \"" + subdirectory +
+                logcoe::warning("resource_manager::load_directory: Directory is already loaded: \"" + subdirectory +
                                 "\"");
                 return {};
             }
@@ -136,18 +135,18 @@ namespace soundcoe
                 std::size_t failed_count = 0;
                 for (const auto &file : audio_files)
                 {
-                    if (auto r = preload_file_impl(file); !r) ++failed_count;
+                    if (auto r = load_file_impl(file); !r) ++failed_count;
                 }
 
                 if (failed_count > 0)
-                    logcoe::warning(std::format("resource_manager::preload_directory: {} of {} files failed to preload",
+                    logcoe::warning(std::format("resource_manager::load_directory: {} of {} files failed to load",
                                                 failed_count, audio_files.size()));
 
                 m_loaded_directories.push_back(subdirectory);
                 return {};
             }
 
-            logcoe::warning("resource_manager::preload_directory: No audio files found in directory: " + subdirectory);
+            logcoe::warning("resource_manager::load_directory: No audio files found in directory: " + subdirectory);
             return {};
         }
 
@@ -235,7 +234,7 @@ namespace soundcoe
             std::string cache_key = found_path.lexically_normal().string();
             if (!m_buffer_cache.contains(cache_key))
             {
-                if (auto r = preload_file_impl(found_path); !r) return std::unexpected(r.error());
+                if (auto r = load_file_impl(found_path); !r) return std::unexpected(r.error());
             }
 
             auto it = m_buffer_cache.find(cache_key);
@@ -524,21 +523,21 @@ namespace soundcoe
             return found_file;
         }
 
-        std::expected<void, error> resource_manager::preload_file_impl(const std::filesystem::path &file_path)
+        std::expected<void, error> resource_manager::load_file_impl(const std::filesystem::path &file_path)
         {
             if (!file_path.is_absolute())
                 return std::unexpected(error_handler::make_error(
                     error_code::invalid_argument,
-                    "resource_manager::preload_file_impl: File path is not absolute: " + file_path.string()));
+                    "resource_manager::load_file_impl: File path is not absolute: " + file_path.string()));
 
             std::error_code ec;
             bool is_file = std::filesystem::exists(file_path, ec) && std::filesystem::is_regular_file(file_path, ec);
             if (ec)
-                return std::unexpected(error_handler::make_filesystem_error("resource_manager::preload_file_impl",
-                                                                            file_path.string(), ec));
+                return std::unexpected(
+                    error_handler::make_filesystem_error("resource_manager::load_file_impl", file_path.string(), ec));
             if (!is_file)
                 return std::unexpected(error_handler::make_error(error_code::file_not_found,
-                                                                 "resource_manager::preload_file_impl: Not a File: \"" +
+                                                                 "resource_manager::load_file_impl: Not a File: \"" +
                                                                      file_path.string() + "\""));
 
             std::string cache_key = file_path.string();
@@ -552,7 +551,7 @@ namespace soundcoe
             if (buffer_size > m_max_cache_size)
                 return std::unexpected(error_handler::make_error(
                     error_code::resource_exhausted,
-                    std::format("resource_manager::preload_file_impl: \"{}\" is {} bytes, larger than the cache "
+                    std::format("resource_manager::load_file_impl: \"{}\" is {} bytes, larger than the cache "
                                 "limit of {} bytes",
                                 cache_key, buffer_size, m_max_cache_size)));
 
@@ -563,7 +562,7 @@ namespace soundcoe
 
             if (m_current_cache_size > m_max_cache_size) free_buffers();
 
-            logcoe::info("resource_manager::preload_file_impl: preload_file Successfully: \"" + cache_key + "\"");
+            logcoe::info("resource_manager::load_file_impl: load_file Successfully: \"" + cache_key + "\"");
             return {};
         }
 

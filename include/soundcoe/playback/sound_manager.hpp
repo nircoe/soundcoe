@@ -193,7 +193,7 @@ namespace soundcoe
             void shutdown();
             [[nodiscard]] bool is_initialized() const;
 
-            [[nodiscard]] std::expected<void, error> preload_scene(const std::string &scene_name);
+            [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);
             [[nodiscard]] std::expected<void, error> unload_scene(const std::string &scene_name);
             [[nodiscard]] bool is_scene_loaded(const std::string &scene_name) const;
 

@@ -81,13 +81,13 @@ TEST_F(PublicApiTests, Lifecycle)
         EXPECT_TRUE(is_scene_loaded("general"));
         EXPECT_FALSE(is_scene_loaded("scene1"));
 
-        EXPECT_TRUE(preload_scene("scene1"));
+        EXPECT_TRUE(load_scene("scene1"));
         EXPECT_TRUE(is_scene_loaded("scene1"));
 
         EXPECT_TRUE(unload_scene("scene1"));
         EXPECT_FALSE(is_scene_loaded("scene1"));
 
-        EXPECT_FALSE(preload_scene("nonexistent").has_value());
+        EXPECT_FALSE(load_scene("nonexistent").has_value());
     }
 }
 

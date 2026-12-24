@@ -66,7 +66,7 @@ Note: A relative audio path resolves from the working directory, so make sure th
 #include <soundcoe.hpp>
 
 int main() {
-    if (!soundcoe::initialize("./audio") || !soundcoe::preload_scene("menu"))  // relative to working directory
+    if (!soundcoe::initialize("./audio") || !soundcoe::load_scene("menu"))  // relative to working directory
         return 1;
 
     auto click = soundcoe::play_sound("ui_click.wav");

@@ -79,7 +79,7 @@ TEST_F(ResourceManagerTests, Lifecycle)
 
     // Test 2: operations fail after shutdown
     {
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
         std::size_t pool_index;
         [[maybe_unused]] auto source = m_resource_manager.acquire_source(pool_index, sound_priority::medium);
 
@@ -200,7 +200,7 @@ TEST_F(ResourceManagerTests, BufferCaching)
 {
     // Test 1: buffers are cached and shared
     {
-        EXPECT_TRUE(m_resource_manager.preload_directory("sounds"));
+        EXPECT_TRUE(m_resource_manager.load_directory("sounds"));
 
         auto buffer_opt1 = m_resource_manager.get_buffer("test1.wav");
         EXPECT_TRUE(buffer_opt1.has_value());
@@ -223,7 +223,7 @@ TEST_F(ResourceManagerTests, BufferCaching)
 
     // Test 2: reference counts and cleanup
     {
-        EXPECT_TRUE(m_resource_manager.preload_directory("sounds"));
+        EXPECT_TRUE(m_resource_manager.load_directory("sounds"));
 
         const std::string filename = "test1.wav";
 
@@ -256,8 +256,8 @@ TEST_F(ResourceManagerTests, BufferCaching)
         m_resource_manager.shutdown();
         ASSERT_TRUE(m_resource_manager.initialize(test_audio_files::s_test_root_dir.string(), 4, 1));
 
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
-        ASSERT_TRUE(m_resource_manager.preload_directory("music"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("music"));
 
         std::vector<std::string> files = {"test1.wav", "test2.wav", "music1.wav"};
 
@@ -275,7 +275,7 @@ TEST_F(ResourceManagerTests, BufferCaching)
     {
         m_resource_manager.shutdown();
         ASSERT_TRUE(m_resource_manager.initialize(test_audio_files::s_test_root_dir.string(), 4, 0));
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
         EXPECT_EQ(m_resource_manager.get_cached_buffer_count(), 0);
 
         auto buffer = m_resource_manager.get_buffer("test1.wav");
@@ -292,9 +292,9 @@ TEST_F(ResourceManagerTests, BufferCaching)
 
 TEST_F(ResourceManagerTests, Directories)
 {
-    // Test 1: preload and unload a directory
+    // Test 1: load and unload a directory
     {
-        EXPECT_TRUE(m_resource_manager.preload_directory("sounds"));
+        EXPECT_TRUE(m_resource_manager.load_directory("sounds"));
         EXPECT_TRUE(m_resource_manager.is_directory_loaded("sounds"));
         EXPECT_GT(m_resource_manager.get_cached_buffer_count(), 0);
 
@@ -309,12 +309,12 @@ TEST_F(ResourceManagerTests, Directories)
 
     // Test 2: missing and empty directory names
     {
-        auto missing = m_resource_manager.preload_directory("nonexistent");
+        auto missing = m_resource_manager.load_directory("nonexistent");
         ASSERT_FALSE(missing);
         EXPECT_EQ(missing.error().code, error_code::directory_not_found);
         EXPECT_FALSE(m_resource_manager.is_directory_loaded("nonexistent"));
 
-        auto empty = m_resource_manager.preload_directory("");
+        auto empty = m_resource_manager.load_directory("");
         ASSERT_FALSE(empty);
         EXPECT_EQ(empty.error().code, error_code::invalid_argument);
 
@@ -323,7 +323,7 @@ TEST_F(ResourceManagerTests, Directories)
 
     // Test 3: files load only through a loaded directory
     {
-        EXPECT_TRUE(m_resource_manager.preload_directory("sounds"));
+        EXPECT_TRUE(m_resource_manager.load_directory("sounds"));
         EXPECT_EQ(m_resource_manager.get_cached_buffer_count(), 2); // test1.wav and test2.wav
 
         auto buffer = m_resource_manager.get_buffer("test1.wav");
@@ -387,8 +387,8 @@ TEST_F(ResourceManagerTests, Concurrency)
 
     // Test 2: buffers requested from several threads
     {
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
-        ASSERT_TRUE(m_resource_manager.preload_directory("music"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("music"));
 
         std::vector<std::future<void>> futures;
         std::vector<std::string> files = {"test1.wav", "test2.wav", "music1.wav"};
@@ -424,7 +424,7 @@ TEST_F(ResourceManagerTests, Concurrency)
 
 TEST_F(ResourceManagerTests, CompleteWorkflow)
 {
-    EXPECT_TRUE(m_resource_manager.preload_directory("sounds"));
+    EXPECT_TRUE(m_resource_manager.load_directory("sounds"));
     EXPECT_GT(m_resource_manager.get_cached_buffer_count(), 0);
 
     std::size_t pool_index1, pool_index2;
@@ -466,7 +466,7 @@ TEST_F(ResourceManagerTests, InvalidBuffers)
         corrupt << "Invalid WAV data";
         corrupt.close();
 
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
 
         auto corrupt_buffer = m_resource_manager.get_buffer("corrupt.wav");
         ASSERT_FALSE(corrupt_buffer);
@@ -481,7 +481,7 @@ TEST_F(ResourceManagerTests, InvalidBuffers)
         ASSERT_FALSE(non_existent);
         EXPECT_EQ(non_existent.error().code, error_code::file_not_found);
 
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
         auto non_audio = m_resource_manager.get_buffer("readme.txt");
         ASSERT_FALSE(non_audio);
         EXPECT_EQ(non_audio.error().code, error_code::unsupported_format);
@@ -510,9 +510,9 @@ TEST_F(ResourceManagerTests, UninitializedErrors)
 
     // Test 2: directory, source and buffer operations need an initialized manager
     {
-        auto preload = uninitialized.preload_directory("sounds");
-        ASSERT_FALSE(preload);
-        EXPECT_EQ(preload.error().code, error_code::not_initialized);
+        auto load = uninitialized.load_directory("sounds");
+        ASSERT_FALSE(load);
+        EXPECT_EQ(load.error().code, error_code::not_initialized);
 
         auto unload = uninitialized.unload_directory("sounds");
         ASSERT_FALSE(unload);
@@ -602,17 +602,17 @@ TEST_F(ResourceManagerTests, DirectoryEdgeCases)
     {
         std::filesystem::create_directories(test_audio_files::s_test_root_dir / "empty");
 
-        EXPECT_TRUE(m_resource_manager.preload_directory("empty"));
+        EXPECT_TRUE(m_resource_manager.load_directory("empty"));
         EXPECT_FALSE(m_resource_manager.is_directory_loaded("empty"));
         EXPECT_EQ(m_resource_manager.get_cached_buffer_count(), 0);
     }
 
     // Test 2: loading a loaded directory again changes nothing
     {
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
         const std::size_t cached = m_resource_manager.get_cached_buffer_count();
 
-        EXPECT_TRUE(m_resource_manager.preload_directory("sounds"));
+        EXPECT_TRUE(m_resource_manager.load_directory("sounds"));
         EXPECT_EQ(m_resource_manager.get_cached_buffer_count(), cached);
         EXPECT_EQ(m_resource_manager.get_loaded_directories().size(), 1);
     }
@@ -628,7 +628,7 @@ TEST_F(ResourceManagerTests, DirectoryEdgeCases)
         auto scratch_dir = test_audio_files::s_test_root_dir / "scratch";
         std::filesystem::create_directories(scratch_dir);
         test_audio_files::create_wav_file(scratch_dir / "gone.wav", 1000);
-        ASSERT_TRUE(m_resource_manager.preload_directory("scratch"));
+        ASSERT_TRUE(m_resource_manager.load_directory("scratch"));
         ASSERT_TRUE(m_resource_manager.is_directory_loaded("scratch"));
 
         std::filesystem::remove(scratch_dir / "gone.wav");
@@ -652,7 +652,7 @@ TEST_F(ResourceManagerTests, FilesystemErrors)
     {
         const std::string too_long(300, 'a');
 
-        auto r = m_resource_manager.preload_directory(too_long);
+        auto r = m_resource_manager.load_directory(too_long);
 
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::filesystem_error);
@@ -660,7 +660,7 @@ TEST_F(ResourceManagerTests, FilesystemErrors)
 
     // Test 2: a long file name is simply not found in the loaded directories
     {
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
 
         auto buffer = m_resource_manager.get_buffer(std::string(300, 'a') + ".wav");
 
@@ -676,7 +676,7 @@ TEST_F(ResourceManagerTests, FilesystemErrors)
         std::filesystem::create_symlink("loop.wav", loop_dir / "loop.wav", ec);
         ASSERT_FALSE(ec);
 
-        EXPECT_TRUE(m_resource_manager.preload_directory("loops"));
+        EXPECT_TRUE(m_resource_manager.load_directory("loops"));
         EXPECT_FALSE(m_resource_manager.is_directory_loaded("loops"));
     }
 }
@@ -687,7 +687,7 @@ TEST_F(ResourceManagerTests, FilesystemErrors)
 
 TEST_F(ResourceManagerTests, BufferRelease)
 {
-    ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+    ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
 
     // Test 1: releasing an unknown, unused or evicted buffer changes nothing
     {
@@ -721,7 +721,7 @@ TEST_F(ResourceManagerTests, SourceReplacement)
 {
     // Test 1: a stopped source is replaced even by a lower priority request
     {
-        ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+        ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
         auto buffer = m_resource_manager.get_buffer("test1.wav");
         ASSERT_TRUE(buffer);
 
@@ -804,7 +804,7 @@ TEST_F(ResourceManagerTests, SourceReplacement)
 
 TEST_F(ResourceManagerTests, DetachFailures)
 {
-    ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+    ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
 
     // Test 1: a failed detach doesn't stop the source from being released
     {
@@ -827,7 +827,7 @@ TEST_F(ResourceManagerTests, DetachFailures)
         {
             m_resource_manager.shutdown();
             ASSERT_TRUE(m_resource_manager.initialize(test_audio_files::s_test_root_dir.string(), 4, 2));
-            ASSERT_TRUE(m_resource_manager.preload_directory("sounds"));
+            ASSERT_TRUE(m_resource_manager.load_directory("sounds"));
             auto buffer = m_resource_manager.get_buffer("test1.wav");
             std::size_t pool_index;
             auto source = m_resource_manager.acquire_source(pool_index, sound_priority::medium);
@@ -856,7 +856,7 @@ TEST_F(ResourceManagerTests, Eviction)
 
     // Test 1: the oldest unused buffer is evicted and its source is freed
     {
-        ASSERT_TRUE(m_resource_manager.preload_directory("large"));
+        ASSERT_TRUE(m_resource_manager.load_directory("large"));
         auto buffer = m_resource_manager.get_buffer("big1.wav");
         std::size_t pool_index;
         auto source = m_resource_manager.acquire_source(pool_index, sound_priority::low);
@@ -865,7 +865,7 @@ TEST_F(ResourceManagerTests, Eviction)
         ASSERT_TRUE(source->get().attach_buffer(buffer->get()));
         m_resource_manager.release_buffer(buffer.value());
 
-        ASSERT_TRUE(m_resource_manager.preload_directory("large2"));
+        ASSERT_TRUE(m_resource_manager.load_directory("large2"));
 
         EXPECT_EQ(m_resource_manager.get_cached_buffer_count(), 1);
         EXPECT_LE(m_resource_manager.get_cache_size_bytes(), ONE_MB);
@@ -876,9 +876,9 @@ TEST_F(ResourceManagerTests, Eviction)
     {
         m_resource_manager.shutdown();
         ASSERT_TRUE(m_resource_manager.initialize(test_audio_files::s_test_root_dir.string(), 4, 1));
-        ASSERT_TRUE(m_resource_manager.preload_directory("large"));
+        ASSERT_TRUE(m_resource_manager.load_directory("large"));
         ASSERT_TRUE(m_resource_manager.get_buffer("big1.wav"));
-        ASSERT_TRUE(m_resource_manager.preload_directory("large2"));
+        ASSERT_TRUE(m_resource_manager.load_directory("large2"));
         EXPECT_EQ(m_resource_manager.get_cached_buffer_count(), 1);
 
         auto evicted = m_resource_manager.get_buffer("big2.wav");
@@ -892,7 +892,7 @@ TEST_F(ResourceManagerTests, Eviction)
     {
         m_resource_manager.shutdown();
         ASSERT_TRUE(m_resource_manager.initialize(test_audio_files::s_test_root_dir.string(), 4, 1));
-        ASSERT_TRUE(m_resource_manager.preload_directory("large"));
+        ASSERT_TRUE(m_resource_manager.load_directory("large"));
         auto buffer = m_resource_manager.get_buffer("big1.wav");
         std::size_t pool_index;
         auto source = m_resource_manager.acquire_source(pool_index, sound_priority::high);
@@ -901,7 +901,7 @@ TEST_F(ResourceManagerTests, Eviction)
         ASSERT_TRUE(source->get().attach_buffer(buffer->get()));
         m_resource_manager.release_buffer(buffer.value());
 
-        ASSERT_TRUE(m_resource_manager.preload_directory("large2"));
+        ASSERT_TRUE(m_resource_manager.load_directory("large2"));
 
         EXPECT_EQ(m_resource_manager.get_cached_buffer_count(), 1);
         EXPECT_EQ(m_resource_manager.get_active_source_count(), 1);
@@ -916,7 +916,7 @@ TEST_F(ResourceManagerTests, Eviction)
             ASSERT_TRUE(m_resource_manager.initialize(test_audio_files::s_test_root_dir.string(), 4, 1));
             fail_point_guard guard(fail_point::al_get_error, nth_call);
 
-            [[maybe_unused]] auto first_load = m_resource_manager.preload_directory("large");
+            [[maybe_unused]] auto first_load = m_resource_manager.load_directory("large");
             std::size_t pool_index;
             auto source = m_resource_manager.acquire_source(pool_index, sound_priority::low);
             auto buffer = m_resource_manager.get_buffer("big1.wav");
@@ -925,7 +925,7 @@ TEST_F(ResourceManagerTests, Eviction)
                 [[maybe_unused]] auto attached = source->get().attach_buffer(buffer->get());
             }
             if (buffer) m_resource_manager.release_buffer(buffer.value());
-            [[maybe_unused]] auto second_load = m_resource_manager.preload_directory("large2");
+            [[maybe_unused]] auto second_load = m_resource_manager.load_directory("large2");
 
             EXPECT_LE(m_resource_manager.get_cache_size_bytes(), ONE_MB);
         }

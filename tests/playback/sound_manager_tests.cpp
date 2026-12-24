@@ -227,11 +227,11 @@ TEST_F(SoundManagerTests, InvalidInputs)
 
     // Test 3: empty and missing scene names
     {
-        auto empty = m_sound_manager.preload_scene("");
+        auto empty = m_sound_manager.load_scene("");
         ASSERT_FALSE(empty);
         EXPECT_EQ(empty.error().code, error_code::invalid_argument);
 
-        auto missing = m_sound_manager.preload_scene("nonexistent");
+        auto missing = m_sound_manager.load_scene("nonexistent");
         ASSERT_FALSE(missing);
         EXPECT_EQ(missing.error().code, error_code::directory_not_found);
 
@@ -1201,11 +1201,11 @@ TEST_F(SoundManagerTests, SceneManagement)
 {
     initialize_sound_manager();
 
-    // Test 1: preload and unload a scene
+    // Test 1: load and unload a scene
     {
         EXPECT_TRUE(m_sound_manager.is_scene_loaded("general"));
 
-        EXPECT_TRUE(m_sound_manager.preload_scene("scene1"));
+        EXPECT_TRUE(m_sound_manager.load_scene("scene1"));
         EXPECT_TRUE(m_sound_manager.is_scene_loaded("scene1"));
 
         auto handle = m_sound_manager.play_sound("explosion.wav");
@@ -1219,7 +1219,7 @@ TEST_F(SoundManagerTests, SceneManagement)
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
         m_sound_manager.update();
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
         ASSERT_TRUE(m_sound_manager.play_sound("beep.wav", 0.5f, 1.0f, true));
 
@@ -1281,7 +1281,7 @@ TEST_F(SoundManagerTests, ReusedSource)
     // Test 3: a source freed by unload_scene and taken again, with no update() in between
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         auto first = m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(first);
         ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
@@ -1295,10 +1295,10 @@ TEST_F(SoundManagerTests, ReusedSource)
     // Test 4: the same file taken again after a reload still gets stopped by unload_scene
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
         ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
         ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
 
@@ -1314,7 +1314,7 @@ TEST_F(SoundManagerTests, ReusedSource)
             auto directory = test_audio_files::s_test_root_dir / scene / "sfx";
             std::filesystem::create_directories(directory);
             std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / "shot.wav");
-            ASSERT_TRUE(m_sound_manager.preload_scene(scene));
+            ASSERT_TRUE(m_sound_manager.load_scene(scene));
         }
 
         ASSERT_TRUE(m_sound_manager.play_sound("shot.wav", 1.0f, 1.0f, true));
@@ -1340,8 +1340,8 @@ TEST_F(SoundManagerTests, ReleaseByFile)
         std::filesystem::create_directories(second_dir);
         std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", first_dir / "other.wav");
         std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", second_dir / "shot.wav");
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene_a"));
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene_b"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene_a"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene_b"));
 
         auto first = m_sound_manager.play_sound("shot.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(first);
@@ -1533,14 +1533,14 @@ TEST_F(SoundManagerTests, StaleSources)
     // unload_scene frees the source but leaves the handle in the map until something reaps it
     auto stale_sound = [&]()
     {
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         ASSERT_TRUE(m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true));
         ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
         ASSERT_EQ(m_sound_manager.get_active_sounds_count(), 1);
     };
     auto stale_music = [&]()
     {
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         ASSERT_TRUE(m_sound_manager.play_music("battle.wav"));
         ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
         ASSERT_EQ(m_sound_manager.get_active_music_count(), 1);
@@ -1548,7 +1548,7 @@ TEST_F(SoundManagerTests, StaleSources)
 
     // Test 1: a control call on a stale handle fails and drops it
     {
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         auto handle = m_sound_manager.play_sound("explosion.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
@@ -1589,7 +1589,7 @@ TEST_F(SoundManagerTests, StaleSources)
 
     // Test 6: a fade in progress on a stale sound is dropped by update()
     {
-        ASSERT_TRUE(m_sound_manager.preload_scene("scene1"));
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
         ASSERT_TRUE(m_sound_manager.fade_in_sound("explosion.wav", 5.0f, 1.0f, true));
         ASSERT_TRUE(m_sound_manager.unload_scene("scene1"));
         ASSERT_EQ(m_sound_manager.get_active_sounds_count(), 1);

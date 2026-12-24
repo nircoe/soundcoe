@@ -85,7 +85,7 @@ A fade out stops the source when the volume reaches 0.
   stopped and taken, unless every source outranks the new sound
 - Buffer cache with a size limit
 - Scene directory loading and unloading. The scene name is used directly as a subdirectory of the audio root,
-  and `initialize()` preloads `general/` if it exists
+  and `initialize()` loads `general/` if it exists
 - Audio decoders in `src/resources/audio_data.cpp`: WAV via dr_wav, MP3 via dr_mp3, OGG via stb_vorbis
 
 ### Core Layer
@@ -183,7 +183,7 @@ The two options cannot both be ON.
 ## Memory Management
 
 - The singleton is constructed on first use. Call `initialize()` before anything else. Before it, `play_*`,
-  `preload_scene` and `unload_scene` return `not_initialized`. Calls that take a handle (`pause_sound`,
+  `load_scene` and `unload_scene` return `not_initialized`. Calls that take a handle (`pause_sound`,
   `is_sound_playing`, ...) return `invalid_handle`, because no sound is active yet.
 - Cleanup is explicit through `shutdown()`.
 - The cache owns buffers (`unique_ptr`). A manual reference count tracks sources using each one.

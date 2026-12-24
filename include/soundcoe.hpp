@@ -71,7 +71,7 @@ namespace soundcoe
      * doesn't fail the call.
      * Errors: not_initialized, invalid_argument (empty name), directory_not_found, filesystem_error.
      */
-    [[nodiscard]] std::expected<void, error> preload_scene(const std::string &scene_name);
+    [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);
 
     // Unloads a scene's audio from memory. Errors: not_initialized.
     [[nodiscard]] std::expected<void, error> unload_scene(const std::string &scene_name);

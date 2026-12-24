@@ -45,9 +45,9 @@ namespace soundcoe
         return internal::get_sound_manager_instance().is_initialized();
     }
 
-    std::expected<void, error> preload_scene(const std::string &scene_name)
+    std::expected<void, error> load_scene(const std::string &scene_name)
     {
-        return internal::get_sound_manager_instance().preload_scene(scene_name);
+        return internal::get_sound_manager_instance().load_scene(scene_name);
     }
 
     std::expected<void, error> unload_scene(const std::string &scene_name)

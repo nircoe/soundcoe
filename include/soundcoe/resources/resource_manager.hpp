@@ -62,7 +62,7 @@ namespace soundcoe
             [[nodiscard]] std::filesystem::path normalize_path(const std::string &path) const;
             [[nodiscard]] bool scan_directory_for_files(const std::filesystem::path &subdirectory,
                                                         std::vector<std::filesystem::path> &files);
-            [[nodiscard]] std::expected<void, error> preload_file_impl(const std::filesystem::path &file_path);
+            [[nodiscard]] std::expected<void, error> load_file_impl(const std::filesystem::path &file_path);
             void unload_file_impl(const std::filesystem::path &file_path);
             [[nodiscard]] bool is_directory_loaded_impl(const std::string &subdirectory) const;
             [[nodiscard]] sound_priority get_highest_priority_for_buffer(ALuint buffer_id) const;
@@ -79,7 +79,7 @@ namespace soundcoe
             void shutdown();
             [[nodiscard]] bool is_initialized() const;
 
-            [[nodiscard]] std::expected<void, error> preload_directory(const std::string &subdirectory);
+            [[nodiscard]] std::expected<void, error> load_directory(const std::string &subdirectory);
             [[nodiscard]] std::expected<void, error> unload_directory(const std::string &subdirectory);
 
             [[nodiscard]] std::expected<std::reference_wrapper<sound_source>, error> acquire_source(
