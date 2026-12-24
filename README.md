@@ -1,6 +1,7 @@
 # soundcoe
 
-C++ audio library for game developers, built on OpenAL. Thread-safe, single include.
+C++ audio library for game developers, built on [OpenAL-Soft](https://github.com/kcat/openal-soft). \
+Thread-safe, single include.
 
 [![Windows](https://github.com/nircoe/soundcoe/actions/workflows/ci-windows.yml/badge.svg)](https://github.com/nircoe/soundcoe/actions/workflows/ci-windows.yml)
 [![Linux](https://github.com/nircoe/soundcoe/actions/workflows/ci-linux.yml/badge.svg)](https://github.com/nircoe/soundcoe/actions/workflows/ci-linux.yml)
@@ -12,6 +13,7 @@ C++ audio library for game developers, built on OpenAL. Thread-safe, single incl
 - Single `#include <soundcoe.hpp>` with free functions
 - Scenes, fade effects, 3D audio and handle-based control
 - Thread-safe, callable from any thread
+- Playback and fades run on their own audio thread (except on web)
 - Source pooling and buffer caching
 
 ## Requirements
@@ -20,7 +22,10 @@ C++ audio library for game developers, built on OpenAL. Thread-safe, single incl
 - CMake 3.22+
 - Windows, Linux, macOS or WebAssembly (Emscripten)
 
-OpenAL-Soft, logcoe (and testcoe for tests) are fetched automatically.
+These are fetched automatically:
+- [OpenAL-Soft](https://github.com/kcat/openal-soft): audio backend (web uses Emscripten's OpenAL)
+- [logcoe](https://github.com/nircoe/logcoe): logging
+- [testcoe](https://github.com/nircoe/testcoe): test framework, only when building the tests
 
 ## Quick Start
 
@@ -81,13 +86,21 @@ int main() {
 }
 ```
 
+On web there is no audio thread, so call `soundcoe::update()` once per frame.
+
 For 3D spatial audio, fade effects and backend configuration, see [Architecture Documentation](docs/ARCHITECTURE.md).
 
 ## Error Handling
 
 Functions that can fail return `std::expected<T, soundcoe::error>` (`std::expected<void, soundcoe::error>` when there
-is no value). Check the result before using it. The error has a `code` (a `soundcoe::error_code`) and a `message`.
+is no value). \
+Check the result before using it. \
+The error has a `code` (a `soundcoe::error_code`) and a `message`. \
 Errors are also logged once when they happen.
+
+`play_*` returns before the sound starts. \
+If it can't start (OpenAL error, or all sources taken by higher priorities), that is logged and the handle becomes
+invalid.
 
 ```cpp
 auto click = soundcoe::play_sound("missing.wav");
@@ -116,8 +129,8 @@ target platforms.
 
 On constrained targets, use a lower `max_sources` (default 64) and a real cache limit to save memory.
 
-The full function list is documented in the docstrings of `include/soundcoe.hpp`. When changing scenes, load the next
-scene before unloading the previous one.
+The full function list is documented in the docstrings of `include/soundcoe.hpp`. \
+When changing scenes, load the next scene before unloading the previous one.
 
 ## Supported Audio Formats
 

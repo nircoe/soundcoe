@@ -9,11 +9,12 @@
 - Resource management with pooling, priority allocation, handle-based cleanup and caching
 - Cross-platform support (Windows, Linux, macOS, WebAssembly/Emscripten) with OpenAL backend
 - Typed error handling with `std::expected` and `error_code`
+- Dedicated audio thread, so game threads don't wait on OpenAL
 
 ## Future Plans
 
 ### High Priority
-- Async operations: Dedicated audio thread with non-blocking scene loading
+- Non-blocking scene loading
 - Audio streaming: Large music files streamed to reduce memory usage
 - Audio effects: Reverb, echo, filtering with real-time processing
 
