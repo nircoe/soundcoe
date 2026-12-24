@@ -1,9 +1,9 @@
 #include <soundcoe/core/task_thread.hpp>
 #include <gtest/gtest.h>
+#include <utils/test_helpers.hpp>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
-#include <functional>
 #include <initializer_list>
 #include <memory>
 #include <thread>
@@ -15,18 +15,6 @@ namespace
 {
     constexpr std::chrono::milliseconds SHORT_PERIOD(1);
     constexpr std::chrono::milliseconds LONG_PERIOD(60000);
-
-    // Gives up after 5 seconds, so a broken thread fails the test instead of hanging it.
-    bool wait_until(const std::function<bool()> &condition)
-    {
-        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (!condition())
-        {
-            if (std::chrono::steady_clock::now() > deadline) return false;
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        return true;
-    }
 
     bool idle_step()
     {

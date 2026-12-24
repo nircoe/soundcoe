@@ -34,19 +34,6 @@ namespace soundcoe
             std::size_t m_next_handle = 1;
         };
 
-        struct master_values
-        {
-            float m_volume = 1.0f;
-            float m_sounds_volume = 1.0f;
-            float m_music_volume = 1.0f;
-            float m_pitch = 1.0f;
-            float m_sounds_pitch = 1.0f;
-            float m_music_pitch = 1.0f;
-            bool m_mute = false;
-            bool m_sounds_mute = false;
-            bool m_music_mute = false;
-        };
-
         struct listener_values
         {
             vec3 m_position;
@@ -100,6 +87,7 @@ namespace soundcoe
 
             // The caller holds the state mutex for post(), is_file_in_use(), cache_file() and publish(). The other
             // private functions lock it themselves.
+            // A result the command returns is ignored, make_error already logged the failure.
             std::size_t post(std::function<void()> command);
             [[nodiscard]] bool is_file_in_use(const std::string &key) const;
             [[nodiscard]] std::expected<void, error> cache_file(const std::string &key, audio_data data);

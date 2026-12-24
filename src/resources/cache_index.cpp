@@ -150,17 +150,17 @@ namespace soundcoe
             const std::size_t size_allowed = m_max_size - size;
             if (size_left > size_allowed)
             {
-                std::vector<std::pair<std::size_t, std::string>> candidates;
-                for (const auto &[cached_key, cached] : m_entries)
-                    if (!is_in_use(cached_key)) candidates.emplace_back(cached.m_last_used, cached_key);
-                std::ranges::sort(candidates);
+                std::vector<decltype(m_entries)::const_iterator> candidates;
+                for (auto it = m_entries.cbegin(); it != m_entries.cend(); ++it)
+                    if (!is_in_use(it->first)) candidates.push_back(it);
+                std::ranges::sort(candidates, {}, [](const auto &it) { return it->second.m_last_used; });
 
-                for (auto &[last_used, candidate] : candidates)
+                for (const auto &candidate : candidates)
                 {
                     if (size_left <= size_allowed) break;
 
-                    size_left -= m_entries.at(candidate).m_size;
-                    evicted.push_back(std::move(candidate));
+                    size_left -= candidate->second.m_size;
+                    evicted.push_back(candidate->first);
                 }
 
                 if (size_left > size_allowed)

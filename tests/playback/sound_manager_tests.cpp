@@ -7,6 +7,7 @@
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
+#include <utils/test_helpers.hpp>
 #include <chrono>
 #include <cstddef>
 #include <expected>
@@ -19,16 +20,6 @@
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
-
-namespace
-{
-    void expect_vec3_near(const vec3 &actual, const vec3 &expected)
-    {
-        EXPECT_NEAR(actual.x, expected.x, 1e-5f);
-        EXPECT_NEAR(actual.y, expected.y, 1e-5f);
-        EXPECT_NEAR(actual.z, expected.z, 1e-5f);
-    }
-} // namespace
 
 //==============================================================================
 //             SoundManagerTests - SoundManager functionality tests
@@ -167,19 +158,10 @@ protected:
         m_sound_manager.update();
     }
 
-    // The one source that is playing or paused. Relies on OpenAL-Soft giving sources small ids.
+    // The one source that is playing or paused.
     static ALuint active_source()
     {
-        std::vector<ALuint> active;
-        for (ALuint id = 1; id <= 256; ++id)
-        {
-            if (!alIsSource(id)) continue;
-
-            ALint state = 0;
-            alGetSourcei(id, AL_SOURCE_STATE, &state);
-            if (state == AL_PLAYING || state == AL_PAUSED) active.push_back(id);
-        }
-
+        const auto active = sources_in_state({AL_PLAYING, AL_PAUSED});
         EXPECT_EQ(active.size(), 1);
         return active.empty() ? 0 : active.front();
     }
@@ -340,7 +322,7 @@ TEST_F(SoundManagerTests, FadeIn)
 
     // Test 4: sound gain ramps up from silence and ends at the target
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         ASSERT_TRUE(fade_in_sound("beep.wav", 5.0f, 0.8f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
 
@@ -348,7 +330,7 @@ TEST_F(SoundManagerTests, FadeIn)
         EXPECT_GT(source_value(AL_GAIN), 0.0f);
         EXPECT_LT(source_value(AL_GAIN), 0.8f);
 
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         ASSERT_TRUE(fade_in_sound("beep.wav", 0.1f, 0.8f, 1.0f, true));
         wait_for_fade(0.1f);
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.8f);
@@ -356,7 +338,7 @@ TEST_F(SoundManagerTests, FadeIn)
 
     // Test 5: music gain ramps up from silence and ends at the target
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         ASSERT_TRUE(fade_in_music("background.wav", 5.0f, 0.8f));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
 
@@ -364,7 +346,7 @@ TEST_F(SoundManagerTests, FadeIn)
         EXPECT_GT(source_value(AL_GAIN), 0.0f);
         EXPECT_LT(source_value(AL_GAIN), 0.8f);
 
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         ASSERT_TRUE(fade_in_music("background.wav", 0.1f, 0.8f));
         wait_for_fade(0.1f);
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.8f);
@@ -372,7 +354,7 @@ TEST_F(SoundManagerTests, FadeIn)
 
     // Test 6: fade_to_volume_sound moves the gain between the two values
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
 
@@ -389,7 +371,7 @@ TEST_F(SoundManagerTests, FadeIn)
 
     // Test 7: fade_to_volume_music moves the gain between the two values
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_music("background.wav", 0.2f);
         ASSERT_TRUE(handle);
 
@@ -422,13 +404,13 @@ TEST_F(SoundManagerTests, UpdateAndIdleTime)
         EXPECT_TRUE(m_sound_manager.update());
         ASSERT_TRUE(m_sound_manager.pause_sound(*sound));
         EXPECT_FALSE(m_sound_manager.update());
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
 
         auto music = fade_in_music("background.wav", 5.0f);
         ASSERT_TRUE(music);
         ASSERT_TRUE(m_sound_manager.pause_music(*music));
         EXPECT_TRUE(m_sound_manager.update());
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         EXPECT_FALSE(m_sound_manager.update());
     }
 
@@ -555,7 +537,7 @@ TEST_F(SoundManagerTests, VolumeAndPitchStacking)
 
     // Test 2: music stacks the same way with its own category
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.set_master_volume(0.8f);
         m_sound_manager.set_master_music_volume(0.5f);
         m_sound_manager.set_master_pitch(1.2f);
@@ -606,7 +588,7 @@ TEST_F(SoundManagerTests, MutePlaying)
 
     // Test 2: mute and unmute playing music
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.set_master_music_volume(0.5f);
         ASSERT_TRUE(play_music("background.wav", 0.5f));
 
@@ -642,7 +624,7 @@ TEST_F(SoundManagerTests, MuteNewAudio)
         m_sound_manager.unmute_all_sounds();
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
 
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.mute_all();
         ASSERT_TRUE(play_sound("beep.wav", 0.5f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
@@ -652,7 +634,7 @@ TEST_F(SoundManagerTests, MuteNewAudio)
 
     // Test 2: a 3D sound played while muted is silent
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.mute_all_sounds();
         ASSERT_TRUE(play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3::zero(), 0.5f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
@@ -662,14 +644,14 @@ TEST_F(SoundManagerTests, MuteNewAudio)
 
     // Test 3: music played while muted is silent, unmute restores it
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.mute_all_music();
         ASSERT_TRUE(play_music("background.wav", 0.5f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
         m_sound_manager.unmute_all_music();
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
 
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.mute_all();
         ASSERT_TRUE(play_music("background.wav", 0.5f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
@@ -679,13 +661,13 @@ TEST_F(SoundManagerTests, MuteNewAudio)
 
     // Test 4: each mute only silences its own category
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.mute_all_sounds();
         ASSERT_TRUE(play_music("background.wav", 0.5f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
         m_sound_manager.unmute_all_sounds();
 
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.mute_all_music();
         ASSERT_TRUE(play_sound("beep.wav", 0.5f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), unmuted);
@@ -719,7 +701,7 @@ TEST_F(SoundManagerTests, MuteDuringFades)
 
     // Test 2: fade in music while muted stays silent
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         m_sound_manager.mute_all_music();
         ASSERT_TRUE(fade_in_music("background.wav", 5.0f, 0.7f, 1.0f, true));
         step_fade();
@@ -731,7 +713,7 @@ TEST_F(SoundManagerTests, MuteDuringFades)
 
     // Test 3: mute during a running fade, the next update keeps it silent, unmute gives the current fade level
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         ASSERT_TRUE(fade_in_sound("beep.wav", 5.0f, 0.7f, 1.0f, true));
         step_fade();
         EXPECT_GT(source_value(AL_GAIN), 0.0f);
@@ -749,7 +731,7 @@ TEST_F(SoundManagerTests, MuteDuringFades)
 
     // Test 4: a fade that finishes while muted, unmute gives the target volume
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.4f, 0.1f));
@@ -763,7 +745,7 @@ TEST_F(SoundManagerTests, MuteDuringFades)
 
     // Test 5: a fade out that finishes while muted releases the sound, gain stays 0
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ALuint source = active_source();
@@ -815,7 +797,7 @@ TEST_F(SoundManagerTests, SetterVolumeAndPitch)
 
     // Test 2: a volume set on music is kept when the master volume or the mute changes
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_music("background.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.set_music_volume(*handle, 0.5f));
@@ -836,7 +818,7 @@ TEST_F(SoundManagerTests, SetterVolumeAndPitch)
 
     // Test 3: a pitch set on a sound is kept when the master pitch changes
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.set_sound_pitch(*handle, 1.5f));
@@ -852,7 +834,7 @@ TEST_F(SoundManagerTests, SetterVolumeAndPitch)
 
     // Test 4: a pitch set on music is kept when the master pitch changes
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_music("background.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.set_music_pitch(*handle, 1.5f));
@@ -868,7 +850,7 @@ TEST_F(SoundManagerTests, SetterVolumeAndPitch)
 
     // Test 5: a volume set while muted stays silent, unmute restores it
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto sound = play_sound("beep.wav", 0.2f, 1.0f, true);
         ASSERT_TRUE(sound);
 
@@ -887,7 +869,7 @@ TEST_F(SoundManagerTests, SetterVolumeAndPitch)
 
     // Test 6: a mute of the other category does not silence the setter, a pitch set while muted still applies
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto sound = play_sound("beep.wav", 0.2f, 1.0f, true);
         ASSERT_TRUE(sound);
 
@@ -924,7 +906,7 @@ TEST_F(SoundManagerTests, SetterDuringFades)
 
     // Test 2: a volume set during a fade to a volume cancels it
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.8f, 5.0f));
@@ -937,7 +919,7 @@ TEST_F(SoundManagerTests, SetterDuringFades)
 
     // Test 3: a volume set during a fade out keeps the fade running, the sound still stops
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 1.0f));
@@ -953,7 +935,7 @@ TEST_F(SoundManagerTests, SetterDuringFades)
 
     // Test 4: a pitch set during a fade changes the pitch only, the fade finishes unchanged
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle) << handle.error().message;
         ASSERT_TRUE(m_sound_manager.fade_to_volume_sound(*handle, 0.4f, 0.2f));
@@ -1021,7 +1003,7 @@ TEST_F(SoundManagerTests, ReusedSource)
 
     // Test 2: music taking a sound's source drops the sound handle
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto sound = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(sound);
         ASSERT_TRUE(play_music("background.wav"));
@@ -1033,7 +1015,7 @@ TEST_F(SoundManagerTests, ReusedSource)
 
     // Test 3: a source freed by unload_file and taken again, with no update() in between
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         auto first = play_sound("explosion.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(first);
         unload("explosion.wav");
@@ -1046,7 +1028,7 @@ TEST_F(SoundManagerTests, ReusedSource)
 
     // Test 4: the same file taken again after a reload still gets stopped by unload_file
     {
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         for (int i = 0; i < 2; ++i)
         {
             ASSERT_TRUE(play_sound("explosion.wav", 1.0f, 1.0f, true));
@@ -1082,8 +1064,8 @@ TEST_F(SoundManagerTests, MultipleSoundsAndMusic)
     EXPECT_EQ(get_active_sounds_count(), 3);
     EXPECT_EQ(get_active_music_count(), 3);
 
-    EXPECT_TRUE(m_sound_manager.pause_all_sounds());
-    EXPECT_TRUE(m_sound_manager.pause_all_music());
+    m_sound_manager.pause_all_sounds();
+    m_sound_manager.pause_all_music();
 
     m_sound_manager.update();
     for (auto handle : sound_handles)
@@ -1095,7 +1077,7 @@ TEST_F(SoundManagerTests, MultipleSoundsAndMusic)
         EXPECT_EQ(music_state_of(handle), sound_state::paused);
     }
 
-    EXPECT_TRUE(m_sound_manager.stop_all());
+    m_sound_manager.stop_all();
     m_sound_manager.update();
     EXPECT_EQ(get_active_sounds_count(), 0);
     EXPECT_EQ(get_active_music_count(), 0);
@@ -1199,7 +1181,7 @@ TEST_F(SoundManagerTests, InvalidStates)
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
 
-        EXPECT_TRUE(m_sound_manager.resume_all_sounds());
+        m_sound_manager.resume_all_sounds();
 
         EXPECT_EQ(sound_state_of(*handle), sound_state::playing);
     }
@@ -1226,76 +1208,46 @@ TEST_F(SoundManagerTests, PoolExhausted)
 }
 
 //==============================================================================
-//                                Stale Sources
+//                                Unload File
 //==============================================================================
 
-TEST_F(SoundManagerTests, StaleSources)
+TEST_F(SoundManagerTests, UnloadFile)
 {
     initialize_sound_manager();
 
-    // unload_file frees the source, the engine still knows the handle until something drops it
-    auto stale_sound = [&]()
+    // Test 1: the handles of the unloaded file are dropped at once, also one that is fading
     {
-        auto handle = play_sound("explosion.wav", 1.0f, 1.0f, true);
-        EXPECT_TRUE(handle);
-        unload("explosion.wav");
-        return handle.value_or(INVALID_SOUND_HANDLE);
-    };
-    auto stale_music = [&]()
-    {
-        auto handle = play_music("battle.wav");
-        EXPECT_TRUE(handle);
-        unload("battle.wav");
-        return handle.value_or(INVALID_MUSIC_HANDLE);
-    };
-
-    // Test 1: a control call on a stale handle fails and drops it
-    {
-        auto handle = stale_sound();
-        EXPECT_EQ(m_sound_manager.pause_sound(handle).error().code, error_code::source_inactive);
-        EXPECT_EQ(m_sound_manager.pause_sound(handle).error().code, error_code::invalid_handle);
-    }
-
-    // Test 2: a master volume or pitch change drops a stale sound
-    {
-        auto handle = stale_sound();
-        m_sound_manager.set_master_sounds_volume(0.5f);
-        EXPECT_EQ(m_sound_manager.pause_sound(handle).error().code, error_code::invalid_handle);
-
-        handle = stale_sound();
-        m_sound_manager.set_master_sounds_pitch(0.5f);
-        EXPECT_EQ(m_sound_manager.pause_sound(handle).error().code, error_code::invalid_handle);
-    }
-
-    // Test 3: a master volume or pitch change drops a stale music
-    {
-        auto handle = stale_music();
-        m_sound_manager.set_master_music_volume(0.5f);
-        EXPECT_EQ(m_sound_manager.pause_music(handle).error().code, error_code::invalid_handle);
-
-        handle = stale_music();
-        m_sound_manager.set_master_music_pitch(0.5f);
-        EXPECT_EQ(m_sound_manager.pause_music(handle).error().code, error_code::invalid_handle);
-    }
-
-    // Test 4: update() drops a stale sound, also one that was fading
-    {
-        auto handle = stale_sound();
-        m_sound_manager.update();
-        EXPECT_EQ(m_sound_manager.pause_sound(handle).error().code, error_code::invalid_handle);
-
+        auto sound = play_sound("explosion.wav", 1.0f, 1.0f, true);
         auto fading = fade_in_sound("explosion.wav", 5.0f, 1.0f, 1.0f, true);
+        auto music = play_music("battle.wav");
+        ASSERT_TRUE(sound);
         ASSERT_TRUE(fading);
+        ASSERT_TRUE(music);
+
         unload("explosion.wav");
-        step_fade();
+        EXPECT_EQ(m_sound_manager.pause_sound(*sound).error().code, error_code::invalid_handle);
         EXPECT_EQ(m_sound_manager.pause_sound(*fading).error().code, error_code::invalid_handle);
+        EXPECT_EQ(get_active_sounds_count(), 0);
+        EXPECT_EQ(music_state_of(*music), sound_state::playing);
+
+        unload("battle.wav");
+        EXPECT_EQ(m_sound_manager.pause_music(*music).error().code, error_code::invalid_handle);
     }
 
-    // Test 5: a bulk call drops a stale sound
+    // Test 2: other files keep playing, and the freed source can be used again
     {
-        auto handle = stale_sound();
-        EXPECT_TRUE(m_sound_manager.pause_all_sounds());
-        EXPECT_EQ(m_sound_manager.pause_sound(handle).error().code, error_code::invalid_handle);
+        auto kept = play_sound("beep.wav", 1.0f, 1.0f, true);
+        auto unloaded = play_sound("explosion.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(kept);
+        ASSERT_TRUE(unloaded);
+
+        unload("explosion.wav");
+        auto next = play_sound("explosion.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(next);
+        m_sound_manager.update();
+        EXPECT_EQ(sound_state_of(*kept), sound_state::playing);
+        EXPECT_EQ(sound_state_of(*next), sound_state::playing);
+        EXPECT_EQ(get_active_sounds_count(), 2);
     }
 }
 
@@ -1354,7 +1306,7 @@ TEST_F(SoundManagerTests, ControlFailures)
 
     // Test 3: a failed master change is logged and the master value is kept, so the next mute change applies it
     {
-        ASSERT_TRUE(m_sound_manager.stop_all_music());
+        m_sound_manager.stop_all_music();
         {
             fail_point_guard guard(fail_point::al_get_error, 1);
             m_sound_manager.set_master_sounds_volume(0.5f);
@@ -1368,7 +1320,7 @@ TEST_F(SoundManagerTests, ControlFailures)
         m_sound_manager.set_master_pitch(1.0f);
         EXPECT_FLOAT_EQ(source_value(AL_PITCH), 0.5f);
 
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         ASSERT_TRUE(play_music("background.wav"));
         {
             fail_point_guard guard(fail_point::al_get_error, 1);
@@ -1382,7 +1334,7 @@ TEST_F(SoundManagerTests, ControlFailures)
         }
         m_sound_manager.set_master_pitch(1.0f);
         EXPECT_FLOAT_EQ(source_value(AL_PITCH), 0.5f);
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
         ASSERT_TRUE(play_sound("beep.wav", 1.0f, 1.0f, true));
     }
 
@@ -1390,7 +1342,7 @@ TEST_F(SoundManagerTests, ControlFailures)
     {
         // The first check is the state query, the second is the pause
         fail_point_guard guard(fail_point::al_get_error, 2);
-        EXPECT_TRUE(m_sound_manager.pause_all_sounds());
+        m_sound_manager.pause_all_sounds();
     }
 }
 
@@ -1423,7 +1375,7 @@ TEST_F(SoundManagerTests, StopFailures)
         ASSERT_TRUE(play_sound("beep.wav", 1.0f, 1.0f, true));
 
         fail_point_guard guard(fail_point::al_get_error, 2);
-        EXPECT_TRUE(m_sound_manager.stop_all_sounds());
+        m_sound_manager.stop_all_sounds();
         EXPECT_EQ(get_active_sounds_count(), 1);
     }
 }
@@ -1441,7 +1393,7 @@ TEST_F(SoundManagerTests, PlayFailures)
     {
         // The source is created on its first use, so use it once before arming
         ASSERT_TRUE(play_sound("beep.wav"));
-        ASSERT_TRUE(m_sound_manager.stop_all_sounds());
+        m_sound_manager.stop_all_sounds();
 
         int failed_runs = count_failed_runs(12, [&](int nth_call)
         {
@@ -1452,7 +1404,7 @@ TEST_F(SoundManagerTests, PlayFailures)
             }
 
             EXPECT_EQ(get_active_sounds_count(), handle ? 1 : 0) << "nth_call " << nth_call;
-            EXPECT_TRUE(m_sound_manager.stop_all_sounds());
+            m_sound_manager.stop_all_sounds();
             return handle.has_value();
         });
 
@@ -1480,7 +1432,7 @@ TEST_F(SoundManagerTests, FadeFailures)
         }
 
         EXPECT_EQ(sound_state_of(*handle), sound_state::playing);
-        ASSERT_TRUE(m_sound_manager.stop_all());
+        m_sound_manager.stop_all();
     }
 
     // Test 2: a fade out that can't stop its sound still drops the handle

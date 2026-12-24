@@ -69,7 +69,7 @@ namespace soundcoe
     /**
      * Loads a scene's audio into memory, so its files can be played. scene_name is the scene's folder under the audio
      * root. Every audio file in it is loaded, subfolders included. A file that fails to load is logged and skipped. It
-     * doesn't fail the call. A folder with no audio files counts as loaded.
+     * doesn't fail the call. A folder with no audio files counts as loaded. Loading a loaded scene again does nothing.
      * Errors: not_initialized, invalid_argument (empty name), directory_not_found, filesystem_error.
      */
     [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);

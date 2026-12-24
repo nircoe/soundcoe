@@ -4,6 +4,7 @@
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/resources/resource_manager.hpp>
+#include <soundcoe/resources/sound_source.hpp>
 #include <chrono>
 #include <cstddef>
 #include <expected>
@@ -34,6 +35,19 @@ namespace soundcoe
             bool m_is_fading = false;
         };
 
+        struct master_values
+        {
+            float m_volume = 1.0f;
+            float m_sounds_volume = 1.0f;
+            float m_music_volume = 1.0f;
+            float m_pitch = 1.0f;
+            float m_sounds_pitch = 1.0f;
+            float m_music_pitch = 1.0f;
+            bool m_mute = false;
+            bool m_sounds_mute = false;
+            bool m_music_mute = false;
+        };
+
         // The real state of each handle, read from OpenAL.
         struct playback_snapshot
         {
@@ -45,22 +59,16 @@ namespace soundcoe
         class sound_manager
         {
             resource_manager m_resource_manager;
+            // Every entry has an active source. Code that frees a source also drops its entry.
             std::unordered_map<sound_handle, active_audio> m_active_sounds;
             std::unordered_map<music_handle, active_audio> m_active_music;
 
-            float m_master_volume = 1.0f;
-            float m_master_sounds_volume = 1.0f;
-            float m_master_music_volume = 1.0f;
-            float m_master_pitch = 1.0f;
-            float m_master_sounds_pitch = 1.0f;
-            float m_master_music_pitch = 1.0f;
+            master_values m_master;
 
             vec3 m_listener_forward;
             vec3 m_listener_up;
 
-            bool m_mute = false;
-            bool m_sounds_mute = false;
-            bool m_music_mute = false;
+            [[nodiscard]] sound_source &get_source(const active_audio &audio);
 
             template <typename Setter, typename Getter>
             void update_all_audio_property(std::unordered_map<std::size_t, active_audio> &active_audio_,
@@ -69,19 +77,8 @@ namespace soundcoe
                                            float master_multiplier,
                                            float category_multiplier)
             {
-                for (auto it = active_audio_.begin(); it != active_audio_.end();)
-                {
-                    auto source_allocation = m_resource_manager.get_source_allocation(it->second.m_source_index);
-                    if (!(source_allocation.has_value()) || !(source_allocation.value().get().m_active))
-                    {
-                        it = active_audio_.erase(it);
-                        continue;
-                    }
-
-                    float final_value = get_base_property(it->second) * master_multiplier * category_multiplier;
-                    set_property(source_allocation.value().get().m_source, final_value);
-                    ++it;
-                }
+                for (const auto &[handle, audio] : active_audio_)
+                    set_property(get_source(audio), get_base_property(audio) * master_multiplier * category_multiplier);
             }
 
             [[nodiscard]] bool is_category_muted(bool category_mute) const;
@@ -133,10 +130,9 @@ namespace soundcoe
                 std::size_t handle,
                 sound_state operation,
                 const std::string &method);
-            [[nodiscard]] std::expected<void, error> audio_operation_all(
-                std::unordered_map<std::size_t, active_audio> &active_audio_,
-                sound_state operation,
-                const std::string &method);
+            void audio_operation_all(std::unordered_map<std::size_t, active_audio> &active_audio_,
+                                     sound_state operation,
+                                     const std::string &method);
 
             [[nodiscard]] std::expected<void, error> play(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                                           std::size_t handle,
@@ -175,7 +171,6 @@ namespace soundcoe
 
             // Returns true while anything is playing or fading.
             bool update();
-            // Leaves out audio whose source was freed.
             [[nodiscard]] playback_snapshot snapshot();
 
             [[nodiscard]] std::expected<void, error> play_sound(sound_handle handle,
@@ -201,19 +196,19 @@ namespace soundcoe
 
             [[nodiscard]] std::expected<void, error> pause_sound(sound_handle handle);
             [[nodiscard]] std::expected<void, error> pause_music(music_handle handle);
-            [[nodiscard]] std::expected<void, error> pause_all_sounds();
-            [[nodiscard]] std::expected<void, error> pause_all_music();
-            [[nodiscard]] std::expected<void, error> pause_all();
+            void pause_all_sounds();
+            void pause_all_music();
+            void pause_all();
             [[nodiscard]] std::expected<void, error> resume_sound(sound_handle handle);
             [[nodiscard]] std::expected<void, error> resume_music(music_handle handle);
-            [[nodiscard]] std::expected<void, error> resume_all_sounds();
-            [[nodiscard]] std::expected<void, error> resume_all_music();
-            [[nodiscard]] std::expected<void, error> resume_all();
+            void resume_all_sounds();
+            void resume_all_music();
+            void resume_all();
             [[nodiscard]] std::expected<void, error> stop_sound(sound_handle handle);
             [[nodiscard]] std::expected<void, error> stop_music(music_handle handle);
-            [[nodiscard]] std::expected<void, error> stop_all_sounds();
-            [[nodiscard]] std::expected<void, error> stop_all_music();
-            [[nodiscard]] std::expected<void, error> stop_all();
+            void stop_all_sounds();
+            void stop_all_music();
+            void stop_all();
             [[nodiscard]] std::expected<void, error> set_sound_volume(sound_handle handle, float volume);
             [[nodiscard]] std::expected<void, error> set_music_volume(music_handle handle, float volume);
             [[nodiscard]] std::expected<void, error> set_sound_pitch(sound_handle handle, float pitch);
@@ -244,6 +239,7 @@ namespace soundcoe
                                                                           float target_volume,
                                                                           float duration);
 
+            void set_master(const master_values &master);
             void set_master_volume(float volume);
             void set_master_sounds_volume(float volume);
             void set_master_music_volume(float volume);

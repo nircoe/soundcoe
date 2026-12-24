@@ -18,7 +18,6 @@ namespace soundcoe
         not_initialized,
         openal_error,
         resource_exhausted,
-        source_inactive,
         unsupported_format
     };
 

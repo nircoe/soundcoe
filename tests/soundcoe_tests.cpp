@@ -2,22 +2,14 @@
 #include <soundcoe/playback/sound_manager.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
-#include <chrono>
+#include <utils/test_helpers.hpp>
 #include <cstddef>
-#include <thread>
 
 using namespace soundcoe;
 
 namespace
 {
     constexpr std::size_t BAD_HANDLE = 999999;
-
-    void expect_vec3_near(const vec3 &actual, const vec3 &expected)
-    {
-        EXPECT_NEAR(actual.x, expected.x, 1e-5f);
-        EXPECT_NEAR(actual.y, expected.y, 1e-5f);
-        EXPECT_NEAR(actual.z, expected.z, 1e-5f);
-    }
 } // namespace
 
 //==============================================================================
@@ -36,18 +28,6 @@ protected:
     }
 
     static void initialize_soundcoe() { ASSERT_TRUE(initialize(test_audio_files::s_test_root_dir.string(), 8, 32)); }
-
-    // Never calls update(), so it only passes when the audio thread does the work. False after five seconds.
-    template <typename condition> [[nodiscard]] static bool wait_until(condition &&is_met)
-    {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (std::chrono::steady_clock::now() < deadline)
-        {
-            if (is_met()) return true;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        return false;
-    }
 };
 
 //==============================================================================

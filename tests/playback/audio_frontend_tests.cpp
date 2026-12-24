@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
+#include <utils/test_helpers.hpp>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -24,13 +25,6 @@ using namespace soundcoe::internal;
 
 namespace
 {
-    void expect_vec3_near(const vec3 &actual, const vec3 &expected)
-    {
-        EXPECT_NEAR(actual.x, expected.x, 1e-5f);
-        EXPECT_NEAR(actual.y, expected.y, 1e-5f);
-        EXPECT_NEAR(actual.z, expected.z, 1e-5f);
-    }
-
     template <typename value_type>
     void expect_error(const std::expected<value_type, error> &result, error_code expected_code)
     {
@@ -75,18 +69,6 @@ protected:
         return directory;
     }
 
-    // Never calls update(), so it only passes when the audio thread does the work. False after five seconds.
-    template <typename condition> [[nodiscard]] static bool wait_until(condition &&is_met)
-    {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (std::chrono::steady_clock::now() < deadline)
-        {
-            if (is_met()) return true;
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        return false;
-    }
-
     [[nodiscard]] bool wait_until_sound_is_gone(sound_handle handle)
     {
         return wait_until([&]() { return !m_frontend.is_sound_playing(handle); });
@@ -114,18 +96,11 @@ protected:
         return stays_true([&]() { return m_frontend.is_sound_paused(handle).value_or(false); });
     }
 
-    // The gain of every source that is playing. Relies on OpenAL-Soft giving sources small ids.
     [[nodiscard]] static std::vector<float> playing_gains()
     {
         std::vector<float> gains;
-        for (ALuint id = 1; id <= 256; ++id)
+        for (ALuint id : sources_in_state({AL_PLAYING}))
         {
-            if (!alIsSource(id)) continue;
-
-            ALint state = 0;
-            alGetSourcei(id, AL_SOURCE_STATE, &state);
-            if (state != AL_PLAYING) continue;
-
             float gain = -1.0f;
             alGetSourcef(id, AL_GAIN, &gain);
             gains.push_back(gain);
@@ -588,9 +563,14 @@ TEST_F(AudioFrontendTests, Scenes)
         m_frontend.stop_all();
     }
 
-    // Test 3: a scene with no audio files is loaded
+    // Test 3: a scene with no audio files is loaded, and loading it again doesn't need its folder
     {
-        std::filesystem::create_directories(test_audio_files::s_test_root_dir / "empty");
+        const auto directory = test_audio_files::s_test_root_dir / "empty";
+        std::filesystem::create_directories(directory);
+        EXPECT_TRUE(m_frontend.load_scene("empty"));
+        EXPECT_TRUE(m_frontend.is_scene_loaded("empty"));
+
+        std::filesystem::remove(directory);
         EXPECT_TRUE(m_frontend.load_scene("empty"));
         EXPECT_TRUE(m_frontend.is_scene_loaded("empty"));
     }
