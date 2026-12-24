@@ -17,6 +17,7 @@ add_executable(soundcoe_tests
     resources/resource_manager_tests.cpp
     resources/sound_buffer_tests.cpp
     resources/sound_source_tests.cpp
+    playback/audio_frontend_tests.cpp
     playback/sound_manager_tests.cpp
     utils/math_tests.cpp
 )

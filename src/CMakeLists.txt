@@ -8,6 +8,7 @@ set(sources
     resources/sound_buffer.cpp
     resources/sound_source.cpp
     resources/resource_manager.cpp
+    playback/audio_frontend.cpp
     playback/sound_manager.cpp
     utils/math.cpp
     soundcoe.cpp

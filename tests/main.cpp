@@ -27,6 +27,7 @@ int print_help()
     std::cout << "  CacheIndexTests          - scenes, file lookup and eviction tests" << std::endl;
     std::cout << "  SoundBufferTests         - SoundBuffer loading and management tests" << std::endl;
     std::cout << "  SoundSourceTests         - SoundSource playback and properties tests" << std::endl;
+    std::cout << "  AudioFrontendTests       - handles, scenes and calls from several threads tests" << std::endl;
     std::cout << "  SoundManagerTests        - SoundManager high-level audio management tests" << std::endl;
     std::cout << std::endl;
     std::cout << "Example usage:" << std::endl;
@@ -52,7 +53,7 @@ int main(int argc, char **argv)
     std::cout << "Testing Resources Layer: ResourceManager, SoundBuffer, SoundSource, AudioData, CacheIndex"
               << std::endl;
     std::cout << "Testing Utils Layer: Math utility functions" << std::endl;
-    std::cout << "Testing Playback Layer: SoundManager with fade effects and audio control" << std::endl;
+    std::cout << "Testing Playback Layer: AudioFrontend, SoundManager with fade effects and audio control" << std::endl;
     std::cout << std::endl;
 
     testcoe::init(&argc, argv);
