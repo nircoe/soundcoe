@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
-#include <system_error>
 #include <utility>
 
 #if SOUNDCOE_USE_LOGCOE
@@ -25,9 +24,7 @@ namespace soundcoe
             }
         } // namespace
 
-        resource_manager::resource_manager()
-            : m_audio_context(), m_audio_root_directory(), m_source_pool(), m_free_source_indices(), m_buffer_cache(),
-              m_loaded_directories()
+        resource_manager::resource_manager() : m_audio_context(), m_source_pool(), m_free_source_indices(), m_buffers()
         {
         }
 
@@ -36,9 +33,7 @@ namespace soundcoe
             shutdown();
         }
 
-        std::expected<void, error> resource_manager::initialize(const std::string &audio_root_directory,
-                                                                std::size_t max_sources,
-                                                                std::size_t max_cache_size_mb)
+        std::expected<void, error> resource_manager::initialize(std::size_t max_sources)
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             if (m_initialized)
@@ -47,25 +42,9 @@ namespace soundcoe
                 return {};
             }
 
-            if (audio_root_directory.empty())
-                return std::unexpected(
-                    error_handler::make_error(error_code::invalid_argument,
-                                              "resource_manager::initialize: Audio root directory cannot be empty - "
-                                              "specify a valid directory path"));
-
-            std::error_code ec;
-            auto absolute_path = std::filesystem::absolute(audio_root_directory, ec);
-            if (ec)
-                return std::unexpected(
-                    error_handler::make_error(error_code::filesystem_error,
-                                              std::format("resource_manager::initialize: Failed to resolve \"{}\": {}",
-                                                          audio_root_directory, ec.message())));
-
             if (auto r = m_audio_context.initialize(); !r) return r;
 
-            m_audio_root_directory = absolute_path.lexically_normal();
             m_max_sources = max_sources;
-            m_max_cache_size = max_cache_size_mb * 1024 * 1024;
 
             create_source_pool();
 
@@ -81,15 +60,13 @@ namespace soundcoe
             if (!m_initialized) return;
 
             m_source_pool.clear();
-            m_buffer_cache.clear();
-            m_loaded_directories.clear();
+            m_buffers.clear();
             m_free_source_indices.clear();
 
             if (auto r = m_audio_context.shutdown(); !r)
                 logcoe::warning("resource_manager::shutdown: Failed to shutdown the audio_context: " +
                                 r.error().message);
 
-            m_current_cache_size = 0;
             m_initialized = false;
         }
 
@@ -98,87 +75,6 @@ namespace soundcoe
             std::lock_guard<std::mutex> lock(m_mutex);
 
             return m_initialized;
-        }
-
-        std::expected<void, error> resource_manager::load_directory(const std::string &subdirectory)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized) return not_initialized("load_directory");
-
-            if (subdirectory.empty())
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument, "resource_manager::load_directory: Cannot load empty subdirectory - "
-                                                  "this would load the entire audio root directory"));
-
-            std::filesystem::path full_path = m_audio_root_directory / normalize_path(subdirectory);
-            std::error_code ec;
-            bool is_directory = std::filesystem::exists(full_path, ec) && std::filesystem::is_directory(full_path, ec);
-            if (ec)
-                return std::unexpected(
-                    error_handler::make_filesystem_error("resource_manager::load_directory", subdirectory, ec));
-            if (!is_directory)
-                return std::unexpected(error_handler::make_error(
-                    error_code::directory_not_found,
-                    "resource_manager::load_directory: Not a directory: \"" + subdirectory + "\""));
-
-            if (is_directory_loaded_impl(subdirectory))
-            {
-                logcoe::warning("resource_manager::load_directory: Directory is already loaded: \"" + subdirectory +
-                                "\"");
-                return {};
-            }
-
-            std::vector<std::filesystem::path> audio_files;
-            if (scan_directory_for_files(subdirectory, audio_files))
-            {
-                // One bad file doesn't fail the whole scene
-                std::size_t failed_count = 0;
-                for (const auto &file : audio_files)
-                {
-                    if (auto r = load_file_impl(file); !r) ++failed_count;
-                }
-
-                if (failed_count > 0)
-                    logcoe::warning(std::format("resource_manager::load_directory: {} of {} files failed to load",
-                                                failed_count, audio_files.size()));
-
-                m_loaded_directories.push_back(subdirectory);
-                return {};
-            }
-
-            logcoe::warning("resource_manager::load_directory: No audio files found in directory: " + subdirectory);
-            return {};
-        }
-
-        std::expected<void, error> resource_manager::unload_directory(const std::string &subdirectory)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized) return not_initialized("unload_directory");
-
-            if (subdirectory.empty())
-            {
-                logcoe::warning("resource_manager::unload_directory: Subdirectory path cannot be empty - "
-                                "specify a valid directory path");
-                return {};
-            }
-
-            if (!is_directory_loaded_impl(subdirectory))
-            {
-                logcoe::warning("resource_manager::unload_directory: Directory is not loaded: \"" + subdirectory +
-                                "\"");
-                return {};
-            }
-
-            std::vector<std::filesystem::path> audio_files;
-            if (scan_directory_for_files(subdirectory, audio_files))
-                for (const auto &file : audio_files)
-                    unload_file_impl(file);
-            else
-                logcoe::warning("resource_manager::unload_directory: No audio files found in directory: " +
-                                subdirectory);
-
-            std::erase(m_loaded_directories, subdirectory);
-            return {};
         }
 
         std::expected<std::reference_wrapper<sound_source>, error> resource_manager::acquire_source(
@@ -214,39 +110,52 @@ namespace soundcoe
             return std::ref(*(entry.m_source));
         }
 
-        std::expected<std::reference_wrapper<sound_buffer>, error> resource_manager::get_buffer(
-            const std::string &filename)
+        std::expected<void, error> resource_manager::upload_buffer(const std::string &key,
+                                                                   const audio_data &audio_data_)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized) return not_initialized("get_buffer");
+            std::scoped_lock lock(m_mutex);
+            if (!m_initialized) return not_initialized("upload_buffer");
 
-            if (filename.empty())
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    "resource_manager::get_buffer: Filename cannot be empty - specify a valid audio file path"));
+            auto buffer = std::make_unique<sound_buffer>();
+            if (auto r = buffer->load(key, audio_data_); !r) return r;
 
-            std::filesystem::path found_path = find_file_in_loaded_directories(filename);
-            if (found_path.empty())
-                return std::unexpected(error_handler::make_error(
-                    error_code::file_not_found,
-                    "resource_manager::get_buffer: No such file in the loaded directories: " + filename));
+            m_buffers[key] = std::move(buffer);
+            return {};
+        }
 
-            std::string cache_key = found_path.lexically_normal().string();
-            if (!m_buffer_cache.contains(cache_key))
+        void resource_manager::unload_buffer(const std::string &key)
+        {
+            std::scoped_lock lock(m_mutex);
+            auto it = m_buffers.find(key);
+            if (it == m_buffers.end()) return;
+
+            auto buffer_id = it->second->get_buffer_id();
+            for (std::size_t i = 0; i < m_source_pool.size(); ++i)
             {
-                if (auto r = load_file_impl(found_path); !r) return std::unexpected(r.error());
+                auto &allocation = m_source_pool[i];
+                if (!allocation.m_active || allocation.m_source->get_buffer_id() != buffer_id) continue;
+
+                if (auto r = allocation.m_source->detach_buffer(); !r)
+                    logcoe::warning("resource_manager::unload_buffer: Failed to detach Buffer: " + r.error().message);
+
+                allocation.m_active = false;
+                m_free_source_indices.push_back(i);
             }
 
-            auto it = m_buffer_cache.find(cache_key);
-            if (it == m_buffer_cache.end())
-                return std::unexpected(error_handler::make_error(
-                    error_code::resource_exhausted,
-                    "resource_manager::get_buffer: Buffer was evicted right after loading: " + filename));
+            m_buffers.erase(it);
+        }
 
-            auto &entry = it->second;
-            ++entry.m_reference_count;
-            entry.m_last_accessed = std::chrono::steady_clock::now();
-            return std::ref(*(entry.m_buffer));
+        std::expected<std::reference_wrapper<sound_buffer>, error> resource_manager::get_buffer(const std::string &key)
+        {
+            std::scoped_lock lock(m_mutex);
+            if (!m_initialized) return not_initialized("get_buffer");
+
+            auto it = m_buffers.find(key);
+            if (it == m_buffers.end())
+                return std::unexpected(error_handler::make_error(
+                    error_code::file_not_found, "resource_manager::get_buffer: Buffer is not loaded: " + key));
+
+            return std::ref(*(it->second));
         }
 
         void resource_manager::release_source(std::reference_wrapper<sound_source> source)
@@ -276,18 +185,6 @@ namespace soundcoe
             logcoe::warning("resource_manager::release_source: This sound_source is not acquired");
         }
 
-        void resource_manager::release_buffer(std::reference_wrapper<sound_buffer> buffer)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            release_buffer_impl(buffer.get().get_filename());
-        }
-
-        void resource_manager::release_buffer(const std::string &filename)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            release_buffer_impl(filename);
-        }
-
         std::size_t resource_manager::get_active_source_count() const
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -312,77 +209,16 @@ namespace soundcoe
             return m_source_pool.size();
         }
 
-        std::size_t resource_manager::get_cached_buffer_count() const
+        std::size_t resource_manager::get_buffer_count() const
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_initialized)
             {
-                logcoe::error("resource_manager::get_cached_buffer_count: resource_manager is not initialized");
+                logcoe::error("resource_manager::get_buffer_count: resource_manager is not initialized");
                 return 0;
             }
 
-            return m_buffer_cache.size();
-        }
-
-        std::size_t resource_manager::get_cache_size_bytes() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized)
-            {
-                logcoe::error("resource_manager::get_cache_size_bytes: resource_manager is not initialized");
-                return 0;
-            }
-
-            return m_current_cache_size;
-        }
-
-        std::vector<std::filesystem::path> resource_manager::get_loaded_directories() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized)
-            {
-                logcoe::error("resource_manager::get_loaded_directories: resource_manager is not initialized");
-                return {};
-            }
-
-            return m_loaded_directories;
-        }
-
-        bool resource_manager::is_directory_loaded(const std::string &subdirectory) const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized)
-            {
-                logcoe::error("resource_manager::is_directory_loaded: resource_manager is not initialized");
-                return false;
-            }
-
-            if (subdirectory.empty())
-            {
-                logcoe::warning("resource_manager::is_directory_loaded: Subdirectory cannot be empty - "
-                                "specify a valid directory path");
-                return false;
-            }
-
-            return is_directory_loaded_impl(subdirectory);
-        }
-
-        std::size_t resource_manager::cleanup_unused_buffers()
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            if (!m_initialized)
-            {
-                logcoe::error("resource_manager::cleanup_unused_buffers: resource_manager is not initialized");
-                return 0;
-            }
-
-            return std::erase_if(m_buffer_cache, [this](const auto &item)
-            {
-                if (item.second.m_reference_count != 0) return false;
-
-                m_current_cache_size -= item.second.m_buffer->get_size();
-                return true;
-            });
+            return m_buffers.size();
         }
 
         void resource_manager::create_source_pool()
@@ -446,247 +282,6 @@ namespace soundcoe
             replace_index = std::distance(m_source_pool.begin(), source_to_replace);
             logcoe::info("resource_manager::find_source_to_replace: Finished successfully");
             return true;
-        }
-
-        void resource_manager::free_buffers()
-        {
-            while (m_current_cache_size > m_max_cache_size && !m_buffer_cache.empty())
-            {
-                auto to_free =
-                    std::min_element(m_buffer_cache.begin(), m_buffer_cache.end(), [this](const auto &a, const auto &b)
-                {
-                    if (a.second.m_reference_count == 0 && b.second.m_reference_count > 0) return true;
-                    if (a.second.m_reference_count > 0 && b.second.m_reference_count == 0) return false;
-
-                    auto a_priority = get_highest_priority_for_buffer(a.second.m_buffer->get_buffer_id());
-                    auto b_priority = get_highest_priority_for_buffer(b.second.m_buffer->get_buffer_id());
-                    if (a_priority != b_priority) return a_priority < b_priority;
-
-                    return a.second.m_last_accessed < b.second.m_last_accessed;
-                });
-
-                auto oldest_buffer_id = to_free->second.m_buffer->get_buffer_id();
-                for (std::size_t i = 0; i < m_source_pool.size(); ++i)
-                {
-                    auto &allocation = m_source_pool[i];
-                    if (!allocation.m_active || allocation.m_source->get_buffer_id() != oldest_buffer_id) continue;
-
-                    if (auto r = allocation.m_source->detach_buffer(); !r)
-                        logcoe::warning("resource_manager::free_buffers: Failed to detach Buffer: " +
-                                        r.error().message);
-
-                    allocation.m_active = false;
-                    m_free_source_indices.push_back(i);
-                }
-
-                m_current_cache_size -= to_free->second.m_buffer->get_size();
-                m_buffer_cache.erase(to_free);
-            }
-        }
-
-        std::filesystem::path resource_manager::normalize_path(const std::string &path) const
-        {
-            return std::filesystem::path(path).lexically_normal();
-        }
-
-        bool resource_manager::scan_directory_for_files(const std::filesystem::path &subdirectory,
-                                                        std::vector<std::filesystem::path> &files)
-        {
-            auto directory_full_path = m_audio_root_directory / subdirectory.lexically_normal();
-            bool found_file = false;
-            std::error_code ec;
-            std::filesystem::recursive_directory_iterator it(directory_full_path, ec);
-            const std::filesystem::recursive_directory_iterator end;
-            for (; !ec && it != end; it.increment(ec))
-            {
-                bool is_regular = it->is_regular_file(ec);
-                if (ec)
-                {
-                    logcoe::warning("resource_manager::scan_directory_for_files: std::filesystem error for file: " +
-                                    it->path().string() + ": " + ec.message());
-                    continue;
-                }
-
-                if (is_regular)
-                {
-                    files.push_back(it->path());
-                    found_file = true;
-                }
-            }
-            if (ec)
-                logcoe::warning("resource_manager::scan_directory_for_files: Failed to scan directory: " +
-                                ec.message());
-
-            std::string find_text = found_file ? "We found files" : "We didn't find files";
-            logcoe::info("resource_manager::scan_directory_for_files: Finished, " + find_text +
-                         " in Directory: " + directory_full_path.string());
-            return found_file;
-        }
-
-        std::expected<void, error> resource_manager::load_file_impl(const std::filesystem::path &file_path)
-        {
-            if (!file_path.is_absolute())
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    "resource_manager::load_file_impl: File path is not absolute: " + file_path.string()));
-
-            std::error_code ec;
-            bool is_file = std::filesystem::exists(file_path, ec) && std::filesystem::is_regular_file(file_path, ec);
-            if (ec)
-                return std::unexpected(
-                    error_handler::make_filesystem_error("resource_manager::load_file_impl", file_path.string(), ec));
-            if (!is_file)
-                return std::unexpected(error_handler::make_error(error_code::file_not_found,
-                                                                 "resource_manager::load_file_impl: Not a File: \"" +
-                                                                     file_path.string() + "\""));
-
-            std::string cache_key = file_path.string();
-            if (m_buffer_cache.contains(cache_key)) return {};
-
-            buffer_cache_entry entry;
-            entry.m_buffer = std::make_unique<sound_buffer>();
-            if (auto r = entry.m_buffer->load_from_file(cache_key); !r) return r;
-
-            auto buffer_size = static_cast<std::size_t>(entry.m_buffer->get_size());
-            if (buffer_size > m_max_cache_size)
-                return std::unexpected(error_handler::make_error(
-                    error_code::resource_exhausted,
-                    std::format("resource_manager::load_file_impl: \"{}\" is {} bytes, larger than the cache "
-                                "limit of {} bytes",
-                                cache_key, buffer_size, m_max_cache_size)));
-
-            entry.m_reference_count = 0;
-            entry.m_last_accessed = std::chrono::steady_clock::now();
-            m_current_cache_size += entry.m_buffer->get_size();
-            m_buffer_cache[cache_key] = std::move(entry);
-
-            if (m_current_cache_size > m_max_cache_size) free_buffers();
-
-            logcoe::info("resource_manager::load_file_impl: load_file Successfully: \"" + cache_key + "\"");
-            return {};
-        }
-
-        void resource_manager::unload_file_impl(const std::filesystem::path &file_path)
-        {
-            std::error_code ec;
-            bool is_file = std::filesystem::exists(file_path, ec) && std::filesystem::is_regular_file(file_path, ec);
-            if (ec)
-            {
-                logcoe::warning("resource_manager::unload_file_impl: Failed to check \"" + file_path.string() +
-                                "\": " + ec.message());
-                return;
-            }
-            if (!is_file)
-            {
-                logcoe::warning("resource_manager::unload_file_impl: Not a File: \"" + file_path.string() + "\"");
-                return;
-            }
-
-            std::string cache_key = file_path.string();
-            auto it = m_buffer_cache.find(cache_key);
-            if (it == m_buffer_cache.end())
-            {
-                logcoe::warning("resource_manager::unload_file_impl: File is not loaded: \"" + cache_key + "\"");
-                return;
-            }
-
-            auto &entry = it->second;
-            if (entry.m_reference_count > 0)
-            {
-                auto buffer_id = entry.m_buffer->get_buffer_id();
-                for (std::size_t i = 0; i < m_source_pool.size(); ++i)
-                {
-                    auto &allocation = m_source_pool[i];
-                    if (!allocation.m_active || allocation.m_source->get_buffer_id() != buffer_id) continue;
-
-                    if (auto r = allocation.m_source->detach_buffer(); !r)
-                        logcoe::warning("resource_manager::unload_file_impl: Failed to detach Buffer: " +
-                                        r.error().message);
-
-                    allocation.m_active = false;
-                    m_free_source_indices.push_back(i);
-                }
-            }
-
-            m_current_cache_size -= entry.m_buffer->get_size();
-            m_buffer_cache.erase(cache_key);
-        }
-
-        bool resource_manager::is_directory_loaded_impl(const std::string &subdirectory) const
-        {
-            auto it = std::find(m_loaded_directories.begin(), m_loaded_directories.end(), subdirectory);
-
-            return it != m_loaded_directories.end();
-        }
-
-        sound_priority resource_manager::get_highest_priority_for_buffer(ALuint buffer_id) const
-        {
-            sound_priority highest = sound_priority::low;
-            for (const auto &allocation : m_source_pool)
-            {
-                if (allocation.m_active && allocation.m_source->get_buffer_id() == buffer_id &&
-                    allocation.m_priority > highest)
-                {
-                    highest = allocation.m_priority;
-                }
-            }
-
-            return highest;
-        }
-
-        void resource_manager::release_buffer_impl(const std::string &filename)
-        {
-            if (!m_initialized)
-            {
-                logcoe::error("resource_manager::release_buffer_impl: resource_manager is not initialized");
-                return;
-            }
-
-            std::filesystem::path found_path = find_file_in_loaded_directories(filename);
-            if (found_path.empty())
-            {
-                logcoe::warning("resource_manager::release_buffer_impl: No such file found for release: " + filename);
-                return;
-            }
-
-            std::string cache_key = found_path.lexically_normal().string();
-            auto it = m_buffer_cache.find(cache_key);
-            if (it == m_buffer_cache.end())
-            {
-                logcoe::warning("resource_manager::release_buffer_impl: Buffer is not loaded in cache: " + cache_key);
-                return;
-            }
-
-            auto &entry = it->second;
-            if (entry.m_reference_count == 0)
-            {
-                logcoe::warning(
-                    "resource_manager::release_buffer_impl: Not a single Source is using this Buffer at the moment");
-                return;
-            }
-
-            --entry.m_reference_count;
-        }
-
-        std::filesystem::path resource_manager::find_file_in_loaded_directories(const std::string &filename) const
-        {
-            auto loaded_dirs = m_loaded_directories;
-            std::error_code ec;
-            for (const auto &dir : loaded_dirs)
-            {
-                std::filesystem::path candidate_path = (m_audio_root_directory / dir / filename).lexically_normal();
-                bool is_file =
-                    std::filesystem::exists(candidate_path, ec) && std::filesystem::is_regular_file(candidate_path, ec);
-                if (ec)
-                {
-                    logcoe::warning("resource_manager::find_file_in_loaded_directories: Failed to check \"" +
-                                    candidate_path.string() + "\": " + ec.message());
-                    continue;
-                }
-
-                if (is_file) return candidate_path;
-            }
-            return std::filesystem::path();
         }
 
         std::optional<std::reference_wrapper<source_allocation>> resource_manager::get_source_allocation(

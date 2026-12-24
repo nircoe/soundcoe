@@ -7,6 +7,7 @@
 #include <utils/test_fail_points.hpp>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -541,7 +542,6 @@ TEST_F(SoundManagerTests, FadeIn)
     // Test 4: sound gain ramps up from silence and ends at the target
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
-        m_sound_manager.update(); // the time since the last update() counts as fade time
         ASSERT_TRUE(m_sound_manager.fade_in_sound("beep.wav", 5.0f, 0.8f, 1.0f, true));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
 
@@ -558,7 +558,6 @@ TEST_F(SoundManagerTests, FadeIn)
     // Test 5: music gain ramps up from silence and ends at the target
     {
         ASSERT_TRUE(m_sound_manager.stop_all());
-        m_sound_manager.update();
         ASSERT_TRUE(m_sound_manager.fade_in_music("background.wav", 5.0f, 0.8f));
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.0f);
 
@@ -604,6 +603,45 @@ TEST_F(SoundManagerTests, FadeIn)
         ASSERT_TRUE(m_sound_manager.fade_to_volume_music(*handle, 0.5f, 0.1f));
         wait_for_fade(0.1f);
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f);
+    }
+}
+
+//==============================================================================
+//                              Update And Idle Time
+//==============================================================================
+
+TEST_F(SoundManagerTests, UpdateAndIdleTime)
+{
+    initialize_sound_manager();
+
+    // Test 1: update() tells if anything is playing or fading
+    {
+        EXPECT_FALSE(m_sound_manager.update());
+
+        auto sound = m_sound_manager.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(sound);
+        EXPECT_TRUE(m_sound_manager.update());
+        ASSERT_TRUE(m_sound_manager.pause_sound(*sound));
+        EXPECT_FALSE(m_sound_manager.update());
+        ASSERT_TRUE(m_sound_manager.stop_all());
+
+        auto music = m_sound_manager.fade_in_music("background.wav", 5.0f);
+        ASSERT_TRUE(music);
+        ASSERT_TRUE(m_sound_manager.pause_music(*music));
+        EXPECT_TRUE(m_sound_manager.update());
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        EXPECT_FALSE(m_sound_manager.update());
+    }
+
+    // Test 2: a fade started after a long time without update() starts from the beginning
+    {
+        m_sound_manager.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        ASSERT_TRUE(m_sound_manager.fade_in_sound("beep.wav", 5.0f, 1.0f, 1.0f, true));
+        m_sound_manager.update();
+
+        // Counting the 300 ms before the fade would give at least 0.06
+        EXPECT_LT(source_value(AL_GAIN), 0.05f);
     }
 }
 
@@ -871,7 +909,6 @@ TEST_F(SoundManagerTests, MuteNewAudio)
 TEST_F(SoundManagerTests, MuteDuringFades)
 {
     initialize_sound_manager();
-    m_sound_manager.update();
 
     // Test 1: fade in a sound while muted stays silent, unmute after it ends restores the target
     {
@@ -958,7 +995,6 @@ TEST_F(SoundManagerTests, MuteDuringFades)
 TEST_F(SoundManagerTests, SetterVolumeAndPitch)
 {
     initialize_sound_manager();
-    m_sound_manager.update();
     m_sound_manager.set_master_volume(0.8f);
     m_sound_manager.set_master_sounds_volume(0.5f);
     m_sound_manager.set_master_music_volume(0.5f);
@@ -1109,7 +1145,6 @@ TEST_F(SoundManagerTests, SetterVolumeAndPitch)
 TEST_F(SoundManagerTests, SetterDuringFades)
 {
     initialize_sound_manager();
-    m_sound_manager.update();
 
     // Test 1: a volume set during a fade in cancels it
     {
@@ -1234,6 +1269,113 @@ TEST_F(SoundManagerTests, SceneManagement)
 }
 
 //==============================================================================
+//                               Scene Edge Cases
+//==============================================================================
+
+TEST_F(SoundManagerTests, SceneEdgeCases)
+{
+    // Test 1: scene calls before initialize
+    {
+        auto load = m_sound_manager.load_scene("scene1");
+        ASSERT_FALSE(load);
+        EXPECT_EQ(load.error().code, error_code::not_initialized);
+
+        auto unload = m_sound_manager.unload_scene("scene1");
+        ASSERT_FALSE(unload);
+        EXPECT_EQ(unload.error().code, error_code::not_initialized);
+
+        EXPECT_FALSE(m_sound_manager.is_scene_loaded("scene1"));
+    }
+
+    initialize_sound_manager();
+
+    // Test 2: a scene with no audio files is loaded
+    {
+        std::filesystem::create_directories(test_audio_files::s_test_root_dir / "empty");
+        EXPECT_TRUE(m_sound_manager.load_scene("empty"));
+        EXPECT_TRUE(m_sound_manager.is_scene_loaded("empty"));
+    }
+
+    // Test 3: loading a loaded scene again changes nothing, unloading an unknown one succeeds
+    {
+        ASSERT_TRUE(m_sound_manager.load_scene("scene1"));
+        EXPECT_TRUE(m_sound_manager.load_scene("scene1"));
+        EXPECT_TRUE(m_sound_manager.unload_scene("scene1"));
+        EXPECT_FALSE(m_sound_manager.is_scene_loaded("scene1"));
+        EXPECT_TRUE(m_sound_manager.unload_scene("unknown"));
+        EXPECT_TRUE(m_sound_manager.unload_scene(""));
+    }
+
+    // Test 4: a bad file is skipped, and playing it gives its own error
+    {
+        auto directory = test_audio_files::s_test_root_dir / "corrupt" / "sfx";
+        std::filesystem::create_directories(directory);
+        std::ofstream(directory / "bad.wav") << "not audio";
+        EXPECT_TRUE(m_sound_manager.load_scene("corrupt"));
+        EXPECT_TRUE(m_sound_manager.is_scene_loaded("corrupt"));
+
+        auto handle = m_sound_manager.play_sound("bad.wav");
+        ASSERT_FALSE(handle);
+        EXPECT_EQ(handle.error().code, error_code::unsupported_format);
+    }
+}
+
+//==============================================================================
+//                                  Small Cache
+//==============================================================================
+
+TEST_F(SoundManagerTests, SmallCache)
+{
+    // Two of these don't fit in a 1 MB cache
+    constexpr std::uint32_t LARGE_WAV_BYTES = 600000;
+    auto directory = test_audio_files::s_test_root_dir / "large" / "sfx";
+    std::filesystem::create_directories(directory);
+    test_audio_files::create_wav_file(directory / "big1.wav", LARGE_WAV_BYTES);
+    test_audio_files::create_wav_file(directory / "big2.wav", LARGE_WAV_BYTES);
+    ASSERT_TRUE(m_sound_manager.initialize(test_audio_files::s_test_root_dir.string(), 4, 1));
+    ASSERT_TRUE(m_sound_manager.load_scene("large"));
+
+    // Test 1: a file that isn't in use makes room for the next one
+    {
+        for (const char *file : {"big1.wav", "big2.wav", "big1.wav"})
+        {
+            SCOPED_TRACE(file);
+            ASSERT_TRUE(m_sound_manager.play_sound(file));
+            ASSERT_TRUE(m_sound_manager.stop_all());
+        }
+    }
+
+    // Test 2: a file in use is kept, and the new one is refused
+    {
+        auto playing = m_sound_manager.play_sound("big1.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(playing);
+
+        auto refused = m_sound_manager.play_sound("big2.wav");
+        ASSERT_FALSE(refused);
+        EXPECT_EQ(refused.error().code, error_code::resource_exhausted);
+
+        auto still_playing = m_sound_manager.is_sound_playing(*playing);
+        ASSERT_TRUE(still_playing);
+        EXPECT_TRUE(*still_playing);
+    }
+
+    // Test 3: a file whose upload failed is loaded again by the next play
+    {
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        ASSERT_TRUE(m_sound_manager.unload_scene("large"));
+        {
+            // The first file fails to upload
+            fail_point_guard guard(fail_point::al_get_error, 1);
+            ASSERT_TRUE(m_sound_manager.load_scene("large"));
+        }
+
+        EXPECT_TRUE(m_sound_manager.play_sound("big1.wav"));
+        ASSERT_TRUE(m_sound_manager.stop_all());
+        EXPECT_TRUE(m_sound_manager.play_sound("big2.wav"));
+    }
+}
+
+//==============================================================================
 //                                Reused Sources
 //==============================================================================
 
@@ -1241,7 +1383,6 @@ TEST_F(SoundManagerTests, ReusedSource)
 {
     // One source, so every play takes over the previous one
     ASSERT_TRUE(m_sound_manager.initialize(test_audio_files::s_test_root_dir.string(), 1, 32));
-    m_sound_manager.update(); // the first update() only starts the clock
 
     // Test 1: a sound taking a sound's source drops the old handle
     {
@@ -1330,7 +1471,6 @@ TEST_F(SoundManagerTests, ReusedSource)
 TEST_F(SoundManagerTests, ReleaseByFile)
 {
     initialize_sound_manager();
-    m_sound_manager.update();
 
     // Test 1: stopping a sound releases the file it took, not the one its name points to now
     {
@@ -1528,7 +1668,6 @@ TEST_F(SoundManagerTests, PoolExhausted)
 TEST_F(SoundManagerTests, StaleSources)
 {
     initialize_sound_manager();
-    m_sound_manager.update(); // the first update() only starts the clock
 
     // unload_scene frees the source but leaves the handle in the map until something reaps it
     auto stale_sound = [&]()
@@ -1756,7 +1895,6 @@ TEST_F(SoundManagerTests, PlayFailures)
 TEST_F(SoundManagerTests, FadeFailures)
 {
     initialize_sound_manager();
-    m_sound_manager.update(); // the first update() only starts the clock
 
     // Test 1: a failed volume write during a fade is logged and the fade goes on
     {
@@ -1830,6 +1968,15 @@ TEST_F(SoundManagerTests, InitializeErrors)
         std::ofstream(root / "general").put('x');
         EXPECT_TRUE(manager.initialize(root.string()));
         EXPECT_TRUE(manager.is_initialized());
+    }
+
+    // Test 4: an empty general directory is loaded
+    {
+        sound_manager manager;
+        auto root = test_audio_files::s_test_root_dir / "empty_general";
+        std::filesystem::create_directories(root / "general");
+        EXPECT_TRUE(manager.initialize(root.string()));
+        EXPECT_TRUE(manager.is_scene_loaded("general"));
     }
 }
 

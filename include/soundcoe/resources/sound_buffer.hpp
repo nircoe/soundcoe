@@ -21,7 +21,6 @@ namespace soundcoe
             bool m_loaded = false;
             bool m_stream = false;
 
-            [[nodiscard]] std::expected<void, error> load_from_audio_data(audio_data &&audio_data_);
             [[nodiscard]] std::expected<void, error> generate_buffer(const void *data);
 
         public:
@@ -33,7 +32,7 @@ namespace soundcoe
             sound_buffer(sound_buffer &&other) noexcept;
             sound_buffer &operator=(sound_buffer &&other) noexcept;
 
-            [[nodiscard]] std::expected<void, error> load_from_file(const std::string &filename);
+            [[nodiscard]] std::expected<void, error> load(const std::string &key, const audio_data &audio_data_);
             [[nodiscard]] std::expected<void, error> load_from_memory(const void *data,
                                                                       ALenum format,
                                                                       ALsizei size,

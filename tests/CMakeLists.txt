@@ -10,8 +10,10 @@ add_executable(soundcoe_tests
     core/error_handler_tests.cpp
     core/error_tests.cpp
     core/fail_point_tests.cpp
+    core/task_thread_tests.cpp
     core/types_tests.cpp
     resources/audio_data_tests.cpp
+    resources/cache_index_tests.cpp
     resources/resource_manager_tests.cpp
     resources/sound_buffer_tests.cpp
     resources/sound_source_tests.cpp

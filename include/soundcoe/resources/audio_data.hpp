@@ -46,6 +46,8 @@ namespace soundcoe
             audio_data &operator=(audio_data &&other) noexcept;
             ~audio_data();
 
+            // Detects the format and decodes. A file with more than two channels gives unsupported_format.
+            [[nodiscard]] static std::expected<audio_data, error> load_from_file(const std::string &filename);
             [[nodiscard]] static std::expected<audio_data, error> load_from_wav(const std::string &filename);
             [[nodiscard]] static std::expected<audio_data, error> load_from_ogg(const std::string &filename);
             [[nodiscard]] static std::expected<audio_data, error> load_from_mp3(const std::string &filename);

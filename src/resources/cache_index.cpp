@@ -1,0 +1,215 @@
+#include <soundcoe/resources/cache_index.hpp>
+#include <soundcoe/core/error_handler.hpp>
+#include <soundcoe_config.hpp>
+#include <algorithm>
+#include <cassert>
+#include <format>
+#include <system_error>
+#include <utility>
+
+#if SOUNDCOE_USE_LOGCOE
+    #include <logcoe.hpp>
+#endif
+
+namespace soundcoe
+{
+    namespace internal
+    {
+        namespace
+        {
+            [[nodiscard]] std::filesystem::path scene_path(const std::filesystem::path &audio_root,
+                                                           const std::string &scene_name)
+            {
+                auto path = (audio_root / scene_name).lexically_normal();
+                // A trailing slash adds an empty last component, which would match no file
+                return path.has_filename() ? path : path.parent_path();
+            }
+
+            [[nodiscard]] bool is_inside(const std::filesystem::path &directory, const std::filesystem::path &file)
+            {
+                return std::ranges::mismatch(directory, file).in1 == directory.end();
+            }
+        } // namespace
+
+        cache_index::cache_index(std::filesystem::path audio_root, std::size_t max_size)
+            : m_audio_root(std::move(audio_root)), m_max_size(max_size)
+        {
+        }
+
+        std::expected<std::vector<std::string>, error> cache_index::scan_scene(const std::filesystem::path &audio_root,
+                                                                               const std::string &scene_name)
+        {
+            if (scene_name.empty())
+                return std::unexpected(error_handler::make_error(
+                    error_code::invalid_argument, "cache_index::scan_scene: Cannot load empty subdirectory - "
+                                                  "this would load the entire audio root directory"));
+
+            auto directory = scene_path(audio_root, scene_name);
+            std::error_code ec;
+            bool is_directory = std::filesystem::exists(directory, ec) && std::filesystem::is_directory(directory, ec);
+            if (ec)
+                return std::unexpected(error_handler::make_filesystem_error("cache_index::scan_scene", scene_name, ec));
+            if (!is_directory)
+                return std::unexpected(
+                    error_handler::make_error(error_code::directory_not_found,
+                                              "cache_index::scan_scene: Not a directory: \"" + scene_name + "\""));
+
+            std::vector<std::string> keys;
+            std::filesystem::recursive_directory_iterator it(directory, ec);
+            const std::filesystem::recursive_directory_iterator end;
+            for (; !ec && it != end; it.increment(ec))
+            {
+                bool is_regular = it->is_regular_file(ec);
+                if (ec)
+                {
+                    logcoe::warning("cache_index::scan_scene: std::filesystem error for file: " + it->path().string() +
+                                    ": " + ec.message());
+                    continue;
+                }
+
+                if (is_regular) keys.push_back(it->path().string());
+            }
+            if (ec) logcoe::warning("cache_index::scan_scene: Failed to scan directory: " + ec.message());
+
+            logcoe::info(std::format("cache_index::scan_scene: Found {} files in Directory: {}", keys.size(),
+                                     directory.string()));
+            return keys;
+        }
+
+        void cache_index::add_scene(const std::string &scene_name)
+        {
+            m_scenes.push_back(scene_name);
+        }
+
+        std::vector<std::string> cache_index::remove_scene(const std::string &scene_name)
+        {
+            if (std::erase(m_scenes, scene_name) == 0)
+            {
+                logcoe::warning("cache_index::remove_scene: Directory is not loaded: \"" + scene_name + "\"");
+                return {};
+            }
+
+            auto directory = scene_path(m_audio_root, scene_name);
+            std::vector<std::string> removed;
+            std::erase_if(m_entries, [&](const auto &item)
+            {
+                if (!is_inside(directory, item.first)) return false;
+
+                m_size -= item.second.m_size;
+                removed.push_back(item.first);
+                return true;
+            });
+            return removed;
+        }
+
+        bool cache_index::is_scene_loaded(const std::string &scene_name) const
+        {
+            return std::ranges::find(m_scenes, scene_name) != m_scenes.end();
+        }
+
+        std::expected<std::string, error> cache_index::find_file(const std::string &filename) const
+        {
+            for (const auto &scene : m_scenes)
+            {
+                auto path = (m_audio_root / scene / filename).lexically_normal();
+                std::string key = path.string();
+                if (m_entries.contains(key)) return key;
+
+                std::error_code ec;
+                bool is_file = std::filesystem::exists(path, ec) && std::filesystem::is_regular_file(path, ec);
+                if (ec)
+                {
+                    logcoe::warning("cache_index::find_file: Failed to check \"" + key + "\": " + ec.message());
+                    continue;
+                }
+
+                if (is_file) return key;
+            }
+
+            return std::unexpected(error_handler::make_error(
+                error_code::file_not_found,
+                "cache_index::find_file: No such file in the loaded directories: " + filename));
+        }
+
+        std::expected<std::vector<std::string>, error> cache_index::insert(const std::string &key,
+                                                                           std::size_t size,
+                                                                           std::size_t command,
+                                                                           const in_use_function &is_in_use)
+        {
+            assert(!m_entries.contains(key));
+
+            if (size > m_max_size)
+                return std::unexpected(error_handler::make_error(
+                    error_code::resource_exhausted,
+                    std::format("cache_index::insert: \"{}\" is {} bytes, larger than the cache limit of {} bytes", key,
+                                size, m_max_size)));
+
+            std::vector<std::string> evicted;
+            std::size_t size_left = m_size;
+            // Subtracting can't overflow like size_left + size could, UNLIMITED_CACHE is close to the maximum
+            const std::size_t size_allowed = m_max_size - size;
+            if (size_left > size_allowed)
+            {
+                std::vector<std::pair<std::size_t, std::string>> candidates;
+                for (const auto &[cached_key, cached] : m_entries)
+                    if (!is_in_use(cached_key)) candidates.emplace_back(cached.m_last_used, cached_key);
+                std::ranges::sort(candidates);
+
+                for (auto &[last_used, candidate] : candidates)
+                {
+                    if (size_left <= size_allowed) break;
+
+                    size_left -= m_entries.at(candidate).m_size;
+                    evicted.push_back(std::move(candidate));
+                }
+
+                if (size_left > size_allowed)
+                    return std::unexpected(error_handler::make_error(
+                        error_code::resource_exhausted,
+                        std::format("cache_index::insert: No room for \"{}\", the cached files are in use", key)));
+            }
+
+            for (const auto &evicted_key : evicted)
+                m_entries.erase(evicted_key);
+
+            m_entries.emplace(key, entry{size, command, ++m_use_counter});
+            m_size = size_left + size;
+            return evicted;
+        }
+
+        void cache_index::remove_upload(const std::string &key, std::size_t command)
+        {
+            auto it = m_entries.find(key);
+            if (it == m_entries.end() || it->second.m_command != command) return;
+
+            m_size -= it->second.m_size;
+            m_entries.erase(it);
+        }
+
+        void cache_index::mark_used(const std::string &key)
+        {
+            auto it = m_entries.find(key);
+            if (it != m_entries.end()) it->second.m_last_used = ++m_use_counter;
+        }
+
+        bool cache_index::contains(const std::string &key) const
+        {
+            return m_entries.contains(key);
+        }
+
+        std::size_t cache_index::get_file_count() const noexcept
+        {
+            return m_entries.size();
+        }
+
+        std::size_t cache_index::get_size_bytes() const noexcept
+        {
+            return m_size;
+        }
+
+        const std::filesystem::path &cache_index::get_audio_root() const noexcept
+        {
+            return m_audio_root;
+        }
+    } // namespace internal
+} // namespace soundcoe

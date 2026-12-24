@@ -299,3 +299,62 @@ TEST_F(AudioDataTests, MoveSemantics)
         EXPECT_TRUE(moved.is_valid());
     }
 }
+
+//==============================================================================
+//                 AudioDataTests - loading by detected format
+//==============================================================================
+
+TEST_F(AudioDataTests, LoadFromFile)
+{
+    // Test 1: the format is detected from the content
+    {
+        auto wav = audio_data::load_from_file((test_audio_files::s_test_sub_dir1 / "test1.wav").string());
+        ASSERT_TRUE(wav);
+        EXPECT_EQ(wav->get_source_format(), audio_format::wav);
+
+        auto ogg = audio_data::load_from_file((test_audio_files::s_formats_dir / "tone.ogg").string());
+        ASSERT_TRUE(ogg);
+        EXPECT_EQ(ogg->get_source_format(), audio_format::ogg);
+
+        auto mp3 = audio_data::load_from_file((test_audio_files::s_formats_dir / "tone.mp3").string());
+        ASSERT_TRUE(mp3);
+        EXPECT_EQ(mp3->get_source_format(), audio_format::mp3);
+    }
+
+    // Test 2: missing and unsupported files, and a directory
+    {
+        auto missing = audio_data::load_from_file("nonexistent.wav");
+        ASSERT_FALSE(missing);
+        EXPECT_EQ(missing.error().code, error_code::file_not_found);
+
+        auto unsupported = audio_data::load_from_file((test_audio_files::s_test_sub_dir1 / "readme.txt").string());
+        ASSERT_FALSE(unsupported);
+        EXPECT_EQ(unsupported.error().code, error_code::unsupported_format);
+
+        auto directory = audio_data::load_from_file(test_audio_files::s_test_sub_dir1.string());
+        ASSERT_FALSE(directory);
+        EXPECT_EQ(directory.error().code, error_code::invalid_argument);
+    }
+
+    // Test 3: more than two channels is unsupported
+    {
+        std::string filename = (wav_dir() / "three_channels.wav").string();
+        test_audio_files::create_wav_file(filename, test_audio_files::DEFAULT_WAV_BYTES, 3, 16);
+
+        auto r = audio_data::load_from_file(filename);
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::unsupported_format);
+        EXPECT_NE(r.error().message.find(filename), std::string::npos);
+    }
+
+#ifndef _WIN32
+    // Test 4: a name over the filesystem limit gives a filesystem error (Windows fails differently)
+    {
+        auto r = audio_data::load_from_file(std::string(300, 'a'));
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::filesystem_error);
+    }
+#endif
+}

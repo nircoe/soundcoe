@@ -2,6 +2,7 @@
 
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/core/types.hpp>
+#include <soundcoe/resources/cache_index.hpp>
 #include <soundcoe/resources/resource_manager.hpp>
 #include <atomic>
 #include <chrono>
@@ -21,13 +22,13 @@ namespace soundcoe
         struct active_audio
         {
             std::size_t m_source_index;
-            std::string m_filename;
+            std::string m_key;
             std::size_t m_stream_buffer_size = 0;
+            std::chrono::steady_clock::time_point m_fade_start;
             float m_base_volume;
             float m_base_pitch;
             float m_stream_position = 0.0f;
             float m_fade_duration = 0.0f;
-            float m_fade_elapsed = 0.0f;
             float m_fade_start_volume = 0.0f;
             float m_fade_target_volume = 0.0f;
             bool m_loop;
@@ -39,6 +40,7 @@ namespace soundcoe
         class sound_manager
         {
             resource_manager m_resource_manager;
+            cache_index m_cache_index;
             std::string m_sound_subdir;
             std::string m_music_subdir;
 
@@ -49,7 +51,7 @@ namespace soundcoe
             std::unordered_map<sound_handle, active_audio> m_active_sounds;
             std::unordered_map<music_handle, active_audio> m_active_music;
 
-            std::chrono::steady_clock::time_point m_last_update;
+            std::size_t m_last_upload = 0;
 
             float m_master_volume = 1.0f;
             float m_master_sounds_volume = 1.0f;
@@ -67,7 +69,6 @@ namespace soundcoe
             bool m_mute = false;
             bool m_sounds_mute = false;
             bool m_music_mute = false;
-            bool m_first_update = true;
 
             template <typename Setter, typename Getter>
             void update_all_audio_property(std::unordered_map<std::size_t, active_audio> &active_audio_,
@@ -90,6 +91,10 @@ namespace soundcoe
                     ++it;
                 }
             }
+
+            [[nodiscard]] std::expected<void, error> load_file(const std::string &key);
+            [[nodiscard]] std::expected<void, error> load_scene_impl(const std::string &scene_name);
+            [[nodiscard]] bool is_file_in_use(const std::string &key);
 
             [[nodiscard]] bool is_category_muted(bool category_mute) const;
             [[nodiscard]] float effective_volume(float base, float category_master, bool category_mute) const;
@@ -176,8 +181,10 @@ namespace soundcoe
             void handle_streaming_audio();
             void handle_fade_effects(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                      float category_multiplier,
-                                     float delta_time,
+                                     std::chrono::steady_clock::time_point now,
                                      bool category_mute);
+            [[nodiscard]] bool has_playing_or_fading(
+                const std::unordered_map<std::size_t, active_audio> &active_audio_);
             void handle_inactive_audio(std::unordered_map<std::size_t, active_audio> &active_audio_);
 
         public:
@@ -197,7 +204,8 @@ namespace soundcoe
             [[nodiscard]] std::expected<void, error> unload_scene(const std::string &scene_name);
             [[nodiscard]] bool is_scene_loaded(const std::string &scene_name) const;
 
-            void update();
+            // Returns true while anything is playing or fading.
+            bool update();
 
             [[nodiscard]] std::expected<sound_handle, error> play_sound(
                 const std::string &filename,

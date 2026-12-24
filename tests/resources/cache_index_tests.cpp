@@ -1,0 +1,353 @@
+#include <soundcoe/core/error.hpp>
+#include <soundcoe/core/types.hpp>
+#include <soundcoe/resources/cache_index.hpp>
+#include <gtest/gtest.h>
+#include <utils/test_audio_files.hpp>
+#include <algorithm>
+#include <cstddef>
+#include <filesystem>
+#include <initializer_list>
+#include <string>
+#include <system_error>
+#include <vector>
+
+using namespace soundcoe;
+using namespace soundcoe::internal;
+
+namespace
+{
+    bool unused(const std::string &)
+    {
+        return false;
+    }
+} // namespace
+
+//==============================================================================
+//             CacheIndexTests - scenes, file lookup and eviction
+//==============================================================================
+
+class CacheIndexTests : public ::testing::Test
+{
+protected:
+    std::filesystem::path m_root;
+
+    void SetUp() override
+    {
+        test_audio_files::create_test_files();
+        m_root = std::filesystem::absolute(test_audio_files::s_test_root_dir).lexically_normal();
+    }
+
+    void TearDown() override { test_audio_files::cleanup(); }
+
+    [[nodiscard]] std::string key(const std::string &file) const { return (m_root / file).string(); }
+
+    // Loads a scene the way the owner does, with every file counted as 1 byte.
+    void load_scene(cache_index &index, const std::string &scene)
+    {
+        auto keys = cache_index::scan_scene(m_root, scene);
+        ASSERT_TRUE(keys);
+        for (const auto &file : *keys)
+            ASSERT_TRUE(index.insert(file, 1, 1, unused));
+        index.add_scene(scene);
+    }
+};
+
+//==============================================================================
+//                                    Scenes
+//==============================================================================
+
+TEST_F(CacheIndexTests, ScanScene)
+{
+    // Test 1: every file is listed, subfolders included
+    {
+        std::filesystem::create_directories(m_root / "nested" / "sfx");
+        test_audio_files::create_wav_file(m_root / "nested" / "top.wav", 1000);
+        test_audio_files::create_wav_file(m_root / "nested" / "sfx" / "deep.wav", 1000);
+
+        auto keys = cache_index::scan_scene(m_root, "nested");
+
+        ASSERT_TRUE(keys);
+        std::ranges::sort(*keys);
+        EXPECT_EQ(*keys, (std::vector<std::string>{key("nested/sfx/deep.wav"), key("nested/top.wav")}));
+    }
+
+    // Test 2: a folder with no files is not an error
+    {
+        std::filesystem::create_directories(m_root / "empty");
+
+        auto keys = cache_index::scan_scene(m_root, "empty");
+
+        ASSERT_TRUE(keys);
+        EXPECT_TRUE(keys->empty());
+    }
+
+    // Test 3: missing and empty names, and a file instead of a folder
+    {
+        auto missing = cache_index::scan_scene(m_root, "nonexistent");
+        ASSERT_FALSE(missing);
+        EXPECT_EQ(missing.error().code, error_code::directory_not_found);
+
+        auto empty = cache_index::scan_scene(m_root, "");
+        ASSERT_FALSE(empty);
+        EXPECT_EQ(empty.error().code, error_code::invalid_argument);
+
+        auto file = cache_index::scan_scene(m_root, "sounds/test1.wav");
+        ASSERT_FALSE(file);
+        EXPECT_EQ(file.error().code, error_code::directory_not_found);
+    }
+}
+
+TEST_F(CacheIndexTests, Scenes)
+{
+    // Test 1: add and remove a scene
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        load_scene(index, "sounds");
+        EXPECT_TRUE(index.is_scene_loaded("sounds"));
+        const std::size_t cached = index.get_file_count();
+        EXPECT_GT(cached, 0);
+
+        auto removed = index.remove_scene("sounds");
+
+        EXPECT_EQ(removed.size(), cached);
+        EXPECT_FALSE(index.is_scene_loaded("sounds"));
+        EXPECT_EQ(index.get_file_count(), 0);
+        EXPECT_EQ(index.get_size_bytes(), 0);
+    }
+
+    // Test 2: a scene with no files is loaded
+    {
+        std::filesystem::create_directories(m_root / "empty");
+        cache_index index(m_root, UNLIMITED_CACHE);
+        load_scene(index, "empty");
+
+        EXPECT_TRUE(index.is_scene_loaded("empty"));
+        EXPECT_TRUE(index.remove_scene("empty").empty());
+        EXPECT_FALSE(index.is_scene_loaded("empty"));
+    }
+
+    // Test 3: removing a scene that isn't loaded does nothing
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        load_scene(index, "sounds");
+
+        EXPECT_TRUE(index.remove_scene("music").empty());
+        EXPECT_TRUE(index.remove_scene("").empty());
+        EXPECT_FALSE(index.is_scene_loaded(""));
+        EXPECT_TRUE(index.is_scene_loaded("sounds"));
+    }
+
+    // Test 4: "scene1" does not remove the files of "scene10", with or without a trailing slash
+    for (const std::string name : {"scene1", "scene1/"})
+    {
+        SCOPED_TRACE(name);
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.add_scene(name);
+        index.add_scene("scene10");
+        ASSERT_TRUE(index.insert(key("scene1/a.wav"), 1, 1, unused));
+        ASSERT_TRUE(index.insert(key("scene10/a.wav"), 1, 2, unused));
+
+        EXPECT_EQ(index.remove_scene(name), std::vector<std::string>{key("scene1/a.wav")});
+        EXPECT_TRUE(index.contains(key("scene10/a.wav")));
+    }
+
+    // Test 5: a file deleted from disk is still removed with its scene
+    {
+        std::filesystem::create_directories(m_root / "scratch");
+        test_audio_files::create_wav_file(m_root / "scratch" / "gone.wav", 1000);
+        cache_index index(m_root, UNLIMITED_CACHE);
+        load_scene(index, "scratch");
+        std::filesystem::remove(m_root / "scratch" / "gone.wav");
+
+        EXPECT_EQ(index.remove_scene("scratch"), std::vector<std::string>{key("scratch/gone.wav")});
+        EXPECT_EQ(index.get_size_bytes(), 0);
+    }
+}
+
+//==============================================================================
+//                                 File Lookup
+//==============================================================================
+
+TEST_F(CacheIndexTests, FindFile)
+{
+    // Test 1: a file is found only through a loaded scene
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+
+        auto before = index.find_file("test1.wav");
+        ASSERT_FALSE(before);
+        EXPECT_EQ(before.error().code, error_code::file_not_found);
+
+        index.add_scene("sounds");
+        auto found = index.find_file("test1.wav");
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, key("sounds/test1.wav"));
+        EXPECT_FALSE(index.find_file("nonexistent.wav"));
+        EXPECT_FALSE(index.find_file(""));
+    }
+
+    // Test 2: the scene loaded first wins
+    {
+        for (const char *scene : {"first", "second"})
+        {
+            std::filesystem::create_directories(m_root / scene);
+            test_audio_files::create_wav_file(m_root / scene / "same.wav", 1000);
+        }
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.add_scene("second");
+        index.add_scene("first");
+
+        auto found = index.find_file("same.wav");
+
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, key("second/same.wav"));
+    }
+
+    // Test 3: a cached file is found even when it is gone from disk
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.add_scene("sounds");
+        ASSERT_TRUE(index.insert(key("sounds/gone.wav"), 1, 1, unused));
+
+        auto found = index.find_file("gone.wav");
+
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, key("sounds/gone.wav"));
+    }
+}
+
+//==============================================================================
+//                                   Eviction
+//==============================================================================
+
+TEST_F(CacheIndexTests, Eviction)
+{
+    // Test 1: the file used longest ago goes first, and only as many as needed
+    {
+        cache_index index(m_root, 10);
+        ASSERT_TRUE(index.insert("a", 4, 1, unused));
+        ASSERT_TRUE(index.insert("b", 4, 2, unused));
+        index.mark_used("a");
+        index.mark_used("unknown");
+
+        auto evicted = index.insert("c", 4, 3, unused);
+
+        ASSERT_TRUE(evicted);
+        EXPECT_EQ(*evicted, std::vector<std::string>{"b"});
+        EXPECT_TRUE(index.contains("a"));
+        EXPECT_FALSE(index.contains("b"));
+        EXPECT_EQ(index.get_size_bytes(), 8);
+    }
+
+    // Test 2: a file over the limit is refused, one exactly at the limit fits
+    {
+        cache_index index(m_root, 10);
+        ASSERT_TRUE(index.insert("a", 5, 1, unused));
+
+        auto too_big = index.insert("b", 11, 2, unused);
+        ASSERT_FALSE(too_big);
+        EXPECT_EQ(too_big.error().code, error_code::resource_exhausted);
+        EXPECT_TRUE(index.contains("a"));
+
+        auto fits = index.insert("c", 10, 3, unused);
+        ASSERT_TRUE(fits);
+        EXPECT_EQ(*fits, std::vector<std::string>{"a"});
+        EXPECT_EQ(index.get_size_bytes(), 10);
+    }
+
+    // Test 3: a refused file changes nothing, not even the unused file it could have evicted
+    {
+        auto b_in_use = [](const std::string &file) { return file == "b"; };
+        cache_index index(m_root, 13);
+        ASSERT_TRUE(index.insert("a", 5, 1, unused));
+        ASSERT_TRUE(index.insert("b", 8, 2, unused));
+
+        auto refused = index.insert("c", 6, 3, b_in_use);
+
+        ASSERT_FALSE(refused);
+        EXPECT_EQ(refused.error().code, error_code::resource_exhausted);
+        EXPECT_TRUE(index.contains("a"));
+        EXPECT_TRUE(index.contains("b"));
+        EXPECT_FALSE(index.contains("c"));
+        EXPECT_EQ(index.get_size_bytes(), 13);
+    }
+
+    // Test 4: the unlimited cache never evicts
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        for (std::size_t i = 0; i < 100; ++i)
+        {
+            auto evicted = index.insert(std::to_string(i), 1024 * 1024, i, unused);
+            ASSERT_TRUE(evicted);
+            EXPECT_TRUE(evicted->empty());
+        }
+        EXPECT_EQ(index.get_file_count(), 100);
+    }
+}
+
+TEST_F(CacheIndexTests, RemoveUpload)
+{
+    cache_index index(m_root, 10);
+    ASSERT_TRUE(index.insert("a", 5, 1, unused));
+    index.remove_upload("a", 1);
+    ASSERT_FALSE(index.contains("a"));
+    EXPECT_EQ(index.get_size_bytes(), 0);
+    ASSERT_TRUE(index.insert("a", 5, 2, unused));
+
+    // Test 1: an old command number does not remove the newer upload
+    {
+        index.remove_upload("a", 1);
+        EXPECT_TRUE(index.contains("a"));
+        EXPECT_EQ(index.get_size_bytes(), 5);
+    }
+
+    // Test 2: an unknown file is ignored
+    {
+        index.remove_upload("unknown", 2);
+        EXPECT_EQ(index.get_file_count(), 1);
+    }
+}
+
+//==============================================================================
+//                              Filesystem Errors
+//==============================================================================
+
+TEST_F(CacheIndexTests, FilesystemErrors)
+{
+#ifdef _WIN32
+    GTEST_SKIP() << "Long names and symlink loops fail differently on Windows";
+#endif
+
+    // Test 1: a name over the filesystem limit gives a filesystem error
+    {
+        auto r = cache_index::scan_scene(m_root, std::string(300, 'a'));
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::filesystem_error);
+    }
+
+    // Test 2: a long file name is simply not found
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.add_scene("sounds");
+
+        auto r = index.find_file(std::string(300, 'a') + ".wav");
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::file_not_found);
+    }
+
+    // Test 3: a symlink loop is skipped while scanning
+    {
+        auto loop_dir = m_root / "loops";
+        std::filesystem::create_directories(loop_dir);
+        std::error_code ec;
+        std::filesystem::create_symlink("loop.wav", loop_dir / "loop.wav", ec);
+        ASSERT_FALSE(ec);
+
+        auto keys = cache_index::scan_scene(m_root, "loops");
+
+        ASSERT_TRUE(keys);
+        EXPECT_TRUE(keys->empty());
+    }
+}

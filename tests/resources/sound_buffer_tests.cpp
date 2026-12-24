@@ -4,6 +4,7 @@
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
 #include <filesystem>
 #include <initializer_list>
@@ -50,7 +51,7 @@ TEST_F(SoundBufferTests, Loading)
     {
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
         sound_buffer buffer;
-        ASSERT_TRUE(buffer.load_from_file(filename));
+        ASSERT_TRUE(load_file(buffer, filename));
 
         EXPECT_TRUE(buffer.is_loaded());
         EXPECT_NE(buffer.get_buffer_id(), 0);
@@ -63,7 +64,7 @@ TEST_F(SoundBufferTests, Loading)
         sound_buffer buffer;
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
 
-        ASSERT_TRUE(buffer.load_from_file(filename));
+        ASSERT_TRUE(load_file(buffer, filename));
         EXPECT_TRUE(buffer.is_loaded());
         EXPECT_NE(buffer.get_buffer_id(), 0);
 
@@ -72,39 +73,11 @@ TEST_F(SoundBufferTests, Loading)
         EXPECT_EQ(buffer.get_buffer_id(), 0);
     }
 
-    // Test 4: missing and unsupported files
-    {
-        sound_buffer buffer;
-        auto missing = buffer.load_from_file("nonexistent.wav");
-        ASSERT_FALSE(missing);
-        EXPECT_EQ(missing.error().code, error_code::file_not_found);
-        EXPECT_FALSE(buffer.is_loaded());
-
-        std::string txt_file = (test_audio_files::s_test_sub_dir1 / "readme.txt").string();
-        auto unsupported = buffer.load_from_file(txt_file);
-        ASSERT_FALSE(unsupported);
-        EXPECT_EQ(unsupported.error().code, error_code::unsupported_format);
-        EXPECT_FALSE(buffer.is_loaded());
-    }
-
-    // Test 5: more than two channels is unsupported
-    {
-        std::string filename = (test_audio_files::s_test_sub_dir1 / "three_channels.wav").string();
-        test_audio_files::create_wav_file(filename, test_audio_files::DEFAULT_WAV_BYTES, 3, 16);
-
-        sound_buffer buffer;
-        auto r = buffer.load_from_file(filename);
-        ASSERT_FALSE(r);
-        EXPECT_EQ(r.error().code, error_code::unsupported_format);
-        EXPECT_NE(r.error().message.find(filename), std::string::npos);
-        EXPECT_FALSE(buffer.is_loaded());
-    }
-
-    // Test 6: moving leaves the source empty
+    // Test 4: moving leaves the source empty
     {
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
         sound_buffer buffer1;
-        ASSERT_TRUE(buffer1.load_from_file(filename));
+        ASSERT_TRUE(load_file(buffer1, filename));
         ALuint original_id = buffer1.get_buffer_id();
 
         sound_buffer buffer2 = std::move(buffer1);
@@ -122,7 +95,7 @@ TEST_F(SoundBufferTests, CompressedFormats)
         SCOPED_TRACE(name);
         std::string filename = (test_audio_files::s_formats_dir / name).string();
         sound_buffer buffer;
-        ASSERT_TRUE(buffer.load_from_file(filename));
+        ASSERT_TRUE(load_file(buffer, filename));
 
         EXPECT_TRUE(buffer.is_loaded());
         EXPECT_GT(buffer.get_duration(), 0.0f);
@@ -165,7 +138,7 @@ TEST_F(SoundBufferTests, GettersAndMoves)
     // Test 1: getters after a file load
     {
         sound_buffer buffer;
-        ASSERT_TRUE(buffer.load_from_file(wav));
+        ASSERT_TRUE(load_file(buffer, wav));
 
         EXPECT_EQ(buffer.get_format(), AL_FORMAT_MONO16);
         EXPECT_EQ(buffer.get_size(), 88200);
@@ -188,8 +161,8 @@ TEST_F(SoundBufferTests, GettersAndMoves)
     {
         sound_buffer first;
         sound_buffer second;
-        ASSERT_TRUE(first.load_from_file(wav));
-        ASSERT_TRUE(second.load_from_file((test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
+        ASSERT_TRUE(load_file(first, wav));
+        ASSERT_TRUE(load_file(second, (test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
         ALuint first_id = first.get_buffer_id();
 
         second = std::move(first);
@@ -205,7 +178,7 @@ TEST_F(SoundBufferTests, GettersAndMoves)
     // Test 4: move assignment onto itself changes nothing
     {
         sound_buffer buffer;
-        ASSERT_TRUE(buffer.load_from_file(wav));
+        ASSERT_TRUE(load_file(buffer, wav));
         ALuint id = buffer.get_buffer_id();
         sound_buffer &self = buffer;
 
@@ -250,35 +223,6 @@ TEST_F(SoundBufferTests, MemoryFormats)
 }
 
 //==============================================================================
-//                      SoundBufferTests - file load errors
-//==============================================================================
-
-TEST_F(SoundBufferTests, FileErrors)
-{
-    // Test 1: a directory is not a regular file
-    {
-        sound_buffer buffer;
-        auto r = buffer.load_from_file(test_audio_files::s_test_sub_dir1.string());
-
-        ASSERT_FALSE(r);
-        EXPECT_EQ(r.error().code, error_code::invalid_argument);
-        EXPECT_FALSE(buffer.is_loaded());
-    }
-
-#ifndef _WIN32
-    // Test 2: a name over the filesystem limit gives a filesystem error (Windows fails differently)
-    {
-        sound_buffer buffer;
-        auto r = buffer.load_from_file(std::string(300, 'a'));
-
-        ASSERT_FALSE(r);
-        EXPECT_EQ(r.error().code, error_code::filesystem_error);
-        EXPECT_FALSE(buffer.is_loaded());
-    }
-#endif
-}
-
-//==============================================================================
 //                    SoundBufferTests - OpenAL failure injection
 //==============================================================================
 
@@ -320,7 +264,7 @@ TEST_F(SoundBufferTests, OpenAlFailures)
             sound_buffer buffer;
             fail_point_guard guard(fail_point::al_get_error, nth_call);
 
-            auto r = buffer.load_from_file(filename);
+            auto r = load_file(buffer, filename);
 
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
