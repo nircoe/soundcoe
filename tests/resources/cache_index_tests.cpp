@@ -39,7 +39,8 @@ protected:
 
     void TearDown() override { test_audio_files::cleanup(); }
 
-    [[nodiscard]] std::string key(const std::string &file) const { return (m_root / file).string(); }
+    // The real keys use backslashes on Windows, make_preferred() does the same here.
+    [[nodiscard]] std::string key(const std::string &file) const { return (m_root / file).make_preferred().string(); }
 
     // Loads a scene the way the owner does, with every file counted as 1 byte.
     void load_scene(cache_index &index, const std::string &scene)

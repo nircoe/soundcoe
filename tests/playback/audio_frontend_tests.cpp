@@ -1218,7 +1218,12 @@ TEST_F(AudioFrontendTests, ShutdownDuringLoad)
                 });
                 while (!playing)
                     std::this_thread::yield();
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                // Yields until the time is up, because a 1 ms sleep can take 16 ms on Windows and the decode is over by
+                // then
+                const auto shutdown_time =
+                    std::chrono::steady_clock::now() + std::chrono::microseconds(500 * (attempt % 5 + 1));
+                while (std::chrono::steady_clock::now() < shutdown_time)
+                    std::this_thread::yield();
                 m_frontend.shutdown();
                 initialize_frontend();
             }
