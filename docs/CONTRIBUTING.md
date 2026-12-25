@@ -28,7 +28,7 @@ soundcoe/
 ├── src/                            # Implementation files
 ├── cmake/                          # Modular CMake configuration (openal_soft.cmake, etc.)
 ├── external/                       # Third-party libraries (dr_libs, stb)
-├── tests/                          # Tests, mirroring the include/soundcoe/ layout
+├── tests/                          # Tests, mirroring include/soundcoe/, plus the web runner in web/
 └── docs/                           # Documentation
 ```
 
@@ -58,7 +58,7 @@ So are blocks that wait for a sound to end by itself, because
 Names over the filesystem limit fail differently there, so those checks are skipped too. \
 A test that waits for audio has to call `update()` on web.
 
-To run them you need Emscripten 3.1.57, Ninja and Chrome:
+To run them you need [Emscripten](https://github.com/emscripten-core/emscripten) 3.1.57, Node, Ninja and Chrome:
 
 ```bash
 emcmake cmake -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DSOUNDCOE_BUILD_TESTS=ON
@@ -72,7 +72,7 @@ Add `--suite=NAME` or `--test=SUITE.TEST` to run a part of the tests.
 ### Coverage
 
 The Linux coverage job builds with GCC Debug and `--coverage`, runs `soundcoe_tests` on the null backend, and reports
-with `gcovr`. \
+with [gcovr](https://github.com/gcovr/gcovr). \
 It covers `src/` and `include/` only. \
 The job fails below a floor: lines 97%, functions 99%, branches 91%. \
 The floor sits just under the current numbers and can be raised later.
@@ -89,7 +89,7 @@ Check that the lines you add or change are covered by your tests, or say why not
 
 ### Code Style
 - Formatting follows `.clang-format`. \
-  CI checks it, and `git clang-format` formats your changed lines before you push
+  CI checks it, and `git clang-format` formats your changed lines before you push.
 - Follow existing naming conventions:
   - File names: `snake_case`
   - Classes/structs/enums (types and enumerators): `snake_case`
@@ -149,7 +149,8 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 ### Commit Messages
 
 PR title uses the commit format below, it becomes the squashed commit message. \
-Update README.md for user-facing changes and ARCHITECTURE.md for internal changes.
+Update ARCHITECTURE.md for internal changes. \
+README.md describes the latest release, so user-facing changes go in README.next.md (copy README.md if it is missing).
 
 Format:
 ```
