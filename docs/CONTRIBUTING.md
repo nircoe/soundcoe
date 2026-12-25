@@ -96,7 +96,8 @@ Check that the lines you add or change are covered by your tests, or say why not
   To drop an already-logged failure on purpose,
   write `static_cast<void>(expr);`
 - Plain getters and cheap queries return plain values, not `std::expected`
-- No exceptions in `src/`
+- Never throw in `src/`. \
+  Catch only where the standard library reports a failure no other way
 
 Tests assert the code:
 ```cpp
