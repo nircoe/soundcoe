@@ -28,7 +28,7 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
             stb_vorbis
             dr_libs
     )
-    target_link_options(soundcoe PRIVATE -lopenal)
+    target_link_options(soundcoe INTERFACE -lopenal)
 else()
     target_link_libraries(soundcoe
         PUBLIC

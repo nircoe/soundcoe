@@ -382,13 +382,15 @@ TEST_F(CacheIndexTests, FilesystemErrors)
     GTEST_SKIP() << "Long names and symlink loops fail differently on Windows";
 #endif
 
-    // Test 1: a name over the filesystem limit gives a filesystem error
+#ifndef __EMSCRIPTEN__
+    // Test 1: a name over the filesystem limit gives a filesystem error (web says not found)
     {
         auto r = cache_index::scan_scene(m_root, std::string(300, 'a'));
 
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::filesystem_error);
     }
+#endif
 
     // Test 2: a long file name is simply not found
     {

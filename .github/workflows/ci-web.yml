@@ -16,7 +16,6 @@ jobs:
       EM_CACHE_FOLDER: 'emsdk-cache'
     strategy:
       fail-fast: false
-      max-parallel: 1
       matrix:
         include:
           - name: "Linux (Ubuntu) Host"
@@ -63,7 +62,8 @@ jobs:
         emcmake cmake .. \
           -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DSOUNDCOE_USE_LOGCOE=ON
+          -DSOUNDCOE_USE_LOGCOE=ON \
+          -DSOUNDCOE_BUILD_TESTS=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
       shell: bash
 
     - name: Build WebAssembly artifacts
@@ -72,19 +72,6 @@ jobs:
         emmake ninja
       shell: bash
 
-    - name: Validate WebAssembly artifacts
-      run: |
-        echo "=== Validating WebAssembly build artifacts ==="
-        cd build
-
-        # Validate soundcoe library was built
-        SOUNDCOE_LIB=$(find . -name "libsoundcoe.a" -type f)
-        if [ -n "$SOUNDCOE_LIB" ]; then
-          echo "soundcoe library built successfully at: $SOUNDCOE_LIB"
-        else
-          echo "soundcoe library missing"
-          exit 1
-        fi
-
-        echo "WebAssembly build validation completed"
-      shell: bash
+    - name: Run tests in headless Chrome
+      if: runner.os == 'Linux'
+      run: node tests/web/run.js build/tests 120 google-chrome

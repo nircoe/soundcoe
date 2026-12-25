@@ -348,8 +348,8 @@ TEST_F(AudioDataTests, LoadFromFile)
         EXPECT_NE(r.error().message.find(filename), std::string::npos);
     }
 
-#ifndef _WIN32
-    // Test 4: a name over the filesystem limit gives a filesystem error (Windows fails differently)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+    // Test 4: a name over the filesystem limit gives a filesystem error (Windows and web fail differently)
     {
         auto r = audio_data::load_from_file(std::string(300, 'a'));
 
