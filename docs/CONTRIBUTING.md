@@ -124,6 +124,8 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
   point once and disarms on scope exit
 - `sweep_fail_point` runs a scenario with the point armed for call 1, 2, 3 and so on, so every call site is covered
 - To cover a new OpenAL call, add a `fail_point` entry and check `should_fail` next to the call
+- To act in the middle of a decode, give `audio_frontend` its own decode function. \
+  That constructor exists only in test builds too
 
 ### Commit Messages
 

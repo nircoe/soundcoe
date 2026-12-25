@@ -2,6 +2,7 @@
 #include <soundcoe/core/fail_point.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/audio_frontend.hpp>
+#include <soundcoe/resources/audio_data.hpp>
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
@@ -38,6 +39,56 @@ namespace
         ASSERT_TRUE(result);
         EXPECT_TRUE(*result);
     }
+
+    // Stops one decode of another thread until open(), so a test can act in the middle of it.
+    class decode_gate
+    {
+        enum class progress
+        {
+            running,
+            decoding,
+            ended
+        };
+
+        std::atomic<int> m_decodes_left = 0;
+        std::atomic<progress> m_progress = progress::running;
+        std::atomic<bool> m_open = false;
+
+    public:
+        // The nth decode from now stops.
+        void arm(int nth_decode) { m_decodes_left = nth_decode; }
+
+        [[nodiscard]] std::expected<audio_data, error> decode(const std::string &filename)
+        {
+            if (m_decodes_left > 0 && --m_decodes_left == 0)
+            {
+                m_progress = progress::decoding;
+                m_progress.notify_all();
+                m_open.wait(false);
+            }
+            return audio_data::load_from_file(filename);
+        }
+
+        // The other thread calls it at its end, so a call that never decodes can't leave wait_for_decode() hanging.
+        void end()
+        {
+            m_progress = progress::ended;
+            m_progress.notify_all();
+        }
+
+        // False when the other thread ended without the decode.
+        [[nodiscard]] bool wait_for_decode()
+        {
+            m_progress.wait(progress::running);
+            return m_progress == progress::decoding;
+        }
+
+        void open()
+        {
+            m_open = true;
+            m_open.notify_all();
+        }
+    };
 } // namespace
 
 //==============================================================================
@@ -1112,49 +1163,41 @@ TEST_F(AudioFrontendTests, ConcurrentScenes)
 
 TEST_F(AudioFrontendTests, UnloadDuringLoad)
 {
-    // Its own root with no general, so every buffer belongs to the scene. Many small files keep the load running long
-    // after the first buffer.
+    // Its own root with no general, so every buffer belongs to the scene
     const auto directory = create_scene("unload_root/many");
-    test_audio_files::create_wav_file(directory / "0.wav", 20000);
-    for (int i = 1; i < 500; ++i)
-        std::filesystem::copy_file(directory / "0.wav", directory / std::format("{}.wav", i));
-    ASSERT_TRUE(m_frontend.initialize((test_audio_files::s_test_root_dir / "unload_root").string()));
+    for (int i = 0; i < 3; ++i)
+        test_audio_files::create_wav_file(directory / std::format("{}.wav", i), 20000);
+    decode_gate gate;
+    audio_frontend frontend(true, [&gate](const std::string &filename) { return gate.decode(filename); });
+    ASSERT_TRUE(frontend.initialize((test_audio_files::s_test_root_dir / "unload_root").string()));
 
     // Test 1: an unload in the middle of a load ends it, load_scene succeeds and the scene isn't loaded
     {
-        bool landed = false;
-        for (int attempt = 0; attempt < 50 && !landed; ++attempt)
+        // By the second decode the first file is cached
+        gate.arm(2);
         {
-            SCOPED_TRACE(attempt);
-            std::atomic<bool> finished{false};
+            std::jthread loader([&]()
             {
-                std::jthread loader([&]()
-                {
-                    EXPECT_TRUE(m_frontend.load_scene("many"));
-                    finished = true;
-                });
-                // The first buffer shows that the load is past its start. Nonstop alIsBuffer calls hold back the
-                // upload.
-                while (live_buffer_count() == 0 && !finished)
-                    std::this_thread::sleep_for(std::chrono::microseconds(100));
-                const bool was_loaded = m_frontend.is_scene_loaded("many");
-                EXPECT_TRUE(m_frontend.unload_scene("many"));
-                landed = !was_loaded && !finished;
-            }
-            EXPECT_FALSE(m_frontend.is_scene_loaded("many"));
-            expect_error(m_frontend.play_sound("0.wav"), error_code::file_not_found);
-            ASSERT_TRUE(wait_until([]() { return live_buffer_count() == 0; }));
+                EXPECT_TRUE(frontend.load_scene("many"));
+                gate.end();
+            });
+            EXPECT_TRUE(gate.wait_for_decode());
+            EXPECT_FALSE(frontend.is_scene_loaded("many"));
+            EXPECT_TRUE(frontend.unload_scene("many"));
+            gate.open();
         }
-        EXPECT_TRUE(landed);
-        // A file that was being decoded during the unload would show up here
+        EXPECT_FALSE(frontend.is_scene_loaded("many"));
+        expect_error(frontend.play_sound("0.wav"), error_code::file_not_found);
+        EXPECT_TRUE(wait_until([]() { return live_buffer_count() == 0; }));
+        // The file that was being decoded during the unload would show up here
         EXPECT_TRUE(stays_true([]() { return live_buffer_count() == 0; }));
     }
 
     // Test 2: the scene loads normally after it
     {
-        EXPECT_TRUE(m_frontend.load_scene("many"));
-        EXPECT_TRUE(m_frontend.is_scene_loaded("many"));
-        EXPECT_TRUE(m_frontend.play_sound("0.wav"));
+        EXPECT_TRUE(frontend.load_scene("many"));
+        EXPECT_TRUE(frontend.is_scene_loaded("many"));
+        EXPECT_TRUE(frontend.play_sound("0.wav"));
     }
 }
 
@@ -1194,44 +1237,27 @@ TEST_F(AudioFrontendTests, ShutdownDuringLoad)
 
     // Test 2: a play that decodes during shutdown() and initialize() stops with not_initialized and leaves no handle
     {
-        const auto source = test_audio_files::s_test_root_dir / "large.wav";
-        const auto target = create_scene("large") / "large.wav";
-        test_audio_files::create_wav_file(source, 8000000);
+        const auto root = test_audio_files::s_test_root_dir.string();
+        decode_gate gate;
+        audio_frontend frontend(true, [&gate](const std::string &filename) { return gate.decode(filename); });
+        ASSERT_TRUE(frontend.initialize(root));
+        // Added after the load, so the play has to decode it. The next initialize() caches it, and a play that goes on
+        // would find it there.
+        test_audio_files::create_wav_file(test_audio_files::s_general_dir / "late.wav");
 
-        bool interrupted = false;
-        for (int attempt = 0; attempt < 20 && !interrupted; ++attempt)
+        gate.arm(1);
         {
-            SCOPED_TRACE(attempt);
-            initialize_frontend();
-            ASSERT_TRUE(m_frontend.load_scene("large"));
-            // Added after the load, so the play has to decode it
-            std::filesystem::rename(source, target);
+            std::jthread player([&]()
             {
-                std::atomic<bool> playing{false};
-                std::jthread player([&]()
-                {
-                    playing = true;
-                    auto r = m_frontend.play_sound("large.wav", 1.0f, 1.0f, true);
-                    interrupted = !r && r.error().code == error_code::not_initialized;
-                    // A play that starts after initialize() finds no scene, that attempt shows nothing
-                    EXPECT_TRUE(r || interrupted || r.error().code == error_code::file_not_found);
-                });
-                while (!playing)
-                    std::this_thread::yield();
-                // Yields until the time is up, because a 1 ms sleep can take 16 ms on Windows and the decode is over by
-                // then
-                const auto shutdown_time =
-                    std::chrono::steady_clock::now() + std::chrono::microseconds(500 * (attempt % 5 + 1));
-                while (std::chrono::steady_clock::now() < shutdown_time)
-                    std::this_thread::yield();
-                m_frontend.shutdown();
-                initialize_frontend();
-            }
-            EXPECT_EQ(m_frontend.get_active_sounds_count(), 0);
-            m_frontend.shutdown();
-            std::filesystem::rename(target, source);
+                expect_error(frontend.play_sound("late.wav", 1.0f, 1.0f, true), error_code::not_initialized);
+                gate.end();
+            });
+            EXPECT_TRUE(gate.wait_for_decode());
+            frontend.shutdown();
+            EXPECT_TRUE(frontend.initialize(root));
+            gate.open();
         }
-        EXPECT_TRUE(interrupted);
+        EXPECT_EQ(frontend.get_active_sounds_count(), 0);
     }
 }
 

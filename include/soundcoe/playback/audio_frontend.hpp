@@ -6,6 +6,7 @@
 #include <soundcoe/playback/sound_manager.hpp>
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/resources/cache_index.hpp>
+#include <soundcoe_config.hpp>
 #include <cstddef>
 #include <expected>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include <string>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 
 namespace soundcoe
 {
@@ -69,6 +71,9 @@ namespace soundcoe
             std::size_t m_last_command = 0;
             std::size_t m_last_run_command = 0;
             task_thread m_task_thread;
+#if SOUNDCOE_FAIL_POINTS
+            std::function<std::expected<audio_data, error>(const std::string &)> m_decode = audio_data::load_from_file;
+#endif
             master_values m_master;
             listener_values m_listener;
             bool m_initialized = false;
@@ -91,6 +96,16 @@ namespace soundcoe
                     m_task_thread.run_pending();
                     return result;
                 }
+            }
+
+            // Takes no lock.
+            [[nodiscard]] std::expected<audio_data, error> decode_file(const std::string &filename) const
+            {
+#if SOUNDCOE_FAIL_POINTS
+                return m_decode(filename);
+#else
+                return audio_data::load_from_file(filename);
+#endif
             }
 
             // The caller holds the state mutex for post(), is_file_in_use(), cache_file() and publish(). The other
@@ -169,6 +184,13 @@ namespace soundcoe
             // Without the thread each call runs its own commands, and update() advances the fades. That is the web
             // build, and tests use it to check that mode.
             explicit audio_frontend(bool use_thread = HAS_THREADS);
+#if SOUNDCOE_FAIL_POINTS
+            // Decodes every file with the given function, so a test can stop in the middle of a decode.
+            audio_frontend(bool use_thread, decltype(m_decode) decode) : audio_frontend(use_thread)
+            {
+                m_decode = std::move(decode);
+            }
+#endif
             ~audio_frontend();
 
             audio_frontend(const audio_frontend &) = delete;

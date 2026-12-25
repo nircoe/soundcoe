@@ -418,11 +418,15 @@ TEST_F(SoundManagerTests, UpdateAndIdleTime)
     {
         m_sound_manager.update();
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
-        ASSERT_TRUE(fade_in_sound("beep.wav", 5.0f, 1.0f, 1.0f, true));
-        m_sound_manager.update();
 
-        // Counting the 300 ms before the fade would give at least 0.06
-        EXPECT_LT(source_value(AL_GAIN), 0.05f);
+        constexpr float DURATION = 5.0f;
+        const auto start = std::chrono::steady_clock::now();
+        ASSERT_TRUE(fade_in_sound("beep.wav", DURATION, 1.0f, 1.0f, true));
+        m_sound_manager.update();
+        const std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() - start;
+
+        // The gain can't be ahead of the time since the call. Counting the 300 ms before it would be 0.06 ahead.
+        EXPECT_LE(source_value(AL_GAIN), elapsed.count() / DURATION + 1e-3f);
     }
 }
 

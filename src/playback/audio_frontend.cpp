@@ -138,7 +138,7 @@ namespace soundcoe
                     if (m_cache_index.contains(key)) continue;
                 }
 
-                auto data = audio_data::load_from_file(key);
+                auto data = decode_file(key);
                 if (!data)
                 {
                     ++failed_count;
@@ -195,7 +195,7 @@ namespace soundcoe
 
                 // The scenes can change while the lock is released, so the name is looked up again after the decode
                 lock.unlock();
-                auto data = audio_data::load_from_file(key);
+                auto data = decode_file(key);
                 lock.lock();
 
                 if (m_session != session) return not_initialized(method);
