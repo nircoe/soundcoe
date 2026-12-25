@@ -89,7 +89,8 @@ as commands. \
 It also decodes audio files, on the calling thread.
 
 ### cache_index
-`include/soundcoe/resources/cache_index.hpp` tracks the loaded scenes and cached files, and picks what to evict. \
+`include/soundcoe/resources/cache_index.hpp` tracks the loaded scenes, the running loads and the cached files, and
+picks what to evict. \
 The scene name is used directly as a subdirectory of the audio root, and `initialize()` loads `general/` if it exists.
 
 ### sound_manager
@@ -247,6 +248,8 @@ The two options cannot both be ON.
   `play_*` and `fade_in_*` return `resource_exhausted`, `load_scene` logs and skips it.
 - Only `unload_scene` removes a file that is in use. \
   It stops what plays from it.
+- An `unload_scene` during a `load_scene` of the same scene also ends that load, so none of its files stay cached. \
+  The `load_scene` call still succeeds.
 
 ## Error Handling
 
@@ -256,4 +259,4 @@ Messages are prefixed `Class::method`.
 Fallible functions return `std::expected<T, error>`. \
 `error_handler::make_error` is the only place an error is created, and it logs once at that point. \
 Propagating an error never logs it again. \
-There are no exceptions in the library.
+The library throws no exceptions.

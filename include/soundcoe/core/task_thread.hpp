@@ -33,7 +33,7 @@ namespace soundcoe
             bool m_stopping = false;
 
             // Returns when the step has to run again, or nothing while it is idle.
-            std::optional<std::chrono::steady_clock::time_point> run_once();
+            std::optional<std::chrono::steady_clock::time_point> run_once(bool on_task_thread);
             void thread_loop();
             [[nodiscard]] bool has_tasks();
 

@@ -76,6 +76,21 @@ namespace soundcoe
             return keys;
         }
 
+        void cache_index::begin_load(std::size_t load, const std::string &scene_name)
+        {
+            m_loads.emplace(load, scene_name);
+        }
+
+        void cache_index::end_load(std::size_t load)
+        {
+            m_loads.erase(load);
+        }
+
+        bool cache_index::is_load_running(std::size_t load) const
+        {
+            return m_loads.contains(load);
+        }
+
         void cache_index::add_scene(const std::string &scene_name)
         {
             m_scenes.push_back(scene_name);
@@ -83,7 +98,11 @@ namespace soundcoe
 
         std::vector<std::string> cache_index::remove_scene(const std::string &scene_name)
         {
-            if (std::erase(m_scenes, scene_name) == 0)
+            const bool was_loaded = std::erase(m_scenes, scene_name) > 0;
+            const bool was_loading =
+                std::erase_if(m_loads, [&scene_name](const auto &item) { return item.second == scene_name; }) > 0;
+            // An empty name is the whole audio root. A load of it always fails, but it can be running right now.
+            if (scene_name.empty() || (!was_loaded && !was_loading))
             {
                 logcoe::warning("cache_index::remove_scene: Directory is not loaded: \"" + scene_name + "\"");
                 return {};

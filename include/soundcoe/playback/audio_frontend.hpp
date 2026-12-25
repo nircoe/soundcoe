@@ -23,7 +23,7 @@ namespace soundcoe
         struct playback_entry
         {
             std::string m_key;
-            std::size_t m_last_command; // number of the last command that touched this handle
+            std::size_t m_last_command; // number of the last command that changed m_state
             sound_state m_state;
         };
 
@@ -51,6 +51,12 @@ namespace soundcoe
          */
         class audio_frontend
         {
+#ifdef __EMSCRIPTEN__
+            static constexpr bool HAS_THREADS = false;
+#else
+            static constexpr bool HAS_THREADS = true;
+#endif
+
             std::mutex m_lifecycle_mutex; // only makes initialize() and shutdown() wait for each other
             std::mutex m_state_mutex;
             sound_manager m_engine;
@@ -59,12 +65,14 @@ namespace soundcoe
             playback_table m_music;
             std::size_t m_session = 0; // changes on initialize() and shutdown(), so a slow load can tell it is outdated
             std::size_t m_last_upload = 0;
+            std::size_t m_last_load = 0;
             std::size_t m_last_command = 0;
             std::size_t m_last_run_command = 0;
             task_thread m_task_thread;
             master_values m_master;
             listener_values m_listener;
             bool m_initialized = false;
+            const bool m_use_thread;
 
             // Commands run after the unlock, because the step locks the state mutex to publish.
             template <typename body_type> auto run_locked(body_type &&body)
@@ -87,13 +95,13 @@ namespace soundcoe
 
             // The caller holds the state mutex for post(), is_file_in_use(), cache_file() and publish(). The other
             // private functions lock it themselves.
-            // A result the command returns is ignored, make_error already logged the failure.
             std::size_t post(std::function<void()> command);
             [[nodiscard]] bool is_file_in_use(const std::string &key) const;
             [[nodiscard]] std::expected<void, error> cache_file(const std::string &key, audio_data data);
             [[nodiscard]] std::expected<void, error> load_scene_files(const std::string &scene_name,
                                                                       const std::filesystem::path &audio_root,
-                                                                      std::size_t session);
+                                                                      std::size_t session,
+                                                                      std::size_t load);
 
             using start_function = std::function<void(std::size_t handle, const std::string &key)>;
             [[nodiscard]] std::expected<std::size_t, error> play(playback_table &table,
@@ -147,7 +155,9 @@ namespace soundcoe
                             std::function<void()> command);
             void stop_all(std::initializer_list<playback_table *> tables, std::function<void()> command);
             void change_master(const std::function<void()> &store, std::function<void()> command);
-            [[nodiscard]] std::expected<void, error> change_listener(const std::function<void()> &store,
+            // values are the new vectors, refused when one isn't finite.
+            [[nodiscard]] std::expected<void, error> change_listener(std::initializer_list<vec3> values,
+                                                                     const std::function<void()> &store,
                                                                      const std::string &method,
                                                                      std::function<void()> command);
 
@@ -156,7 +166,9 @@ namespace soundcoe
             void publish(playback_table &table, const std::unordered_map<std::size_t, sound_state> &states);
 
         public:
-            audio_frontend();
+            // Without the thread each call runs its own commands, and update() advances the fades. That is the web
+            // build, and tests use it to check that mode.
+            explicit audio_frontend(bool use_thread = HAS_THREADS);
             ~audio_frontend();
 
             audio_frontend(const audio_frontend &) = delete;

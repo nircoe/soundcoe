@@ -1338,11 +1338,12 @@ TEST_F(SoundManagerTests, ControlFailures)
         ASSERT_TRUE(play_sound("beep.wav", 1.0f, 1.0f, true));
     }
 
-    // Test 4: a failed pause is logged and the bulk call still succeeds
+    // Test 4: a failed bulk pause keeps the sound
     {
         // The first check is the state query, the second is the pause
         fail_point_guard guard(fail_point::al_get_error, 2);
         m_sound_manager.pause_all_sounds();
+        EXPECT_EQ(get_active_sounds_count(), 1);
     }
 }
 

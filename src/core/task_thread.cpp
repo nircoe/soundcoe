@@ -5,7 +5,7 @@ namespace soundcoe
 {
     namespace internal
     {
-        std::optional<std::chrono::steady_clock::time_point> task_thread::run_once()
+        std::optional<std::chrono::steady_clock::time_point> task_thread::run_once(bool on_task_thread)
         {
             std::scoped_lock run_lock(m_run_mutex);
 
@@ -13,6 +13,8 @@ namespace soundcoe
             std::vector<std::function<void()>> tasks;
             {
                 std::scoped_lock queue_lock(m_queue_mutex);
+                // start() may have run while this caller waited for the run mutex
+                if (m_running && !on_task_thread) return std::nullopt;
                 tasks.swap(m_tasks);
             }
 
@@ -43,7 +45,7 @@ namespace soundcoe
         {
             while (true)
             {
-                auto next_step = run_once();
+                auto next_step = run_once(true);
 
                 std::unique_lock lock(m_queue_mutex);
                 auto has_work = [this]() { return m_stopping || !m_tasks.empty(); };
@@ -79,8 +81,8 @@ namespace soundcoe
             if (m_running) return;
 
             m_stopping = false;
-            m_running = true;
             m_thread = std::thread([this]() { thread_loop(); });
+            m_running = true; // last, because std::thread throws when the system has no thread to give
         }
 
         void task_thread::post(std::function<void()> task)
@@ -116,7 +118,7 @@ namespace soundcoe
                 std::scoped_lock lock(m_queue_mutex);
                 if (m_running) return;
             }
-            run_once();
+            run_once(false);
         }
 
         void task_thread::stop()
@@ -135,7 +137,7 @@ namespace soundcoe
 
             // Also picks up a task posted between the thread's last look at the queue and the join.
             while (has_tasks())
-                run_once();
+                run_once(false);
         }
     } // namespace internal
 } // namespace soundcoe

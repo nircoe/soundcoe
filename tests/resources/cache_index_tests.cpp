@@ -217,6 +217,69 @@ TEST_F(CacheIndexTests, FindFile)
 }
 
 //==============================================================================
+//                                 Running Loads
+//==============================================================================
+
+TEST_F(CacheIndexTests, RunningLoads)
+{
+    // Test 1: removing a scene ends its loads, drops the files cached so far and leaves other loads alone
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.begin_load(1, "sounds");
+        index.begin_load(2, "sounds");
+        index.begin_load(3, "music");
+        ASSERT_TRUE(index.insert(key("sounds/test1.wav"), 1, 1, unused));
+        ASSERT_TRUE(index.insert(key("music/music1.wav"), 1, 2, unused));
+
+        EXPECT_EQ(index.remove_scene("sounds"), std::vector<std::string>{key("sounds/test1.wav")});
+
+        EXPECT_FALSE(index.is_load_running(1));
+        EXPECT_FALSE(index.is_load_running(2));
+        EXPECT_TRUE(index.is_load_running(3));
+        EXPECT_TRUE(index.contains(key("music/music1.wav")));
+        EXPECT_FALSE(index.is_scene_loaded("sounds"));
+    }
+
+    // Test 2: a scene that is loaded and loading again is removed with its load
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        load_scene(index, "sounds");
+        index.begin_load(1, "sounds");
+
+        EXPECT_FALSE(index.remove_scene("sounds").empty());
+
+        EXPECT_FALSE(index.is_load_running(1));
+        EXPECT_FALSE(index.is_scene_loaded("sounds"));
+    }
+
+    // Test 3: end_load ends only its own load, and a scene that isn't loading anymore keeps its files
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.begin_load(1, "sounds");
+        index.begin_load(2, "sounds");
+        ASSERT_TRUE(index.insert(key("sounds/test1.wav"), 1, 1, unused));
+
+        index.end_load(1);
+        EXPECT_FALSE(index.is_load_running(1));
+        EXPECT_TRUE(index.is_load_running(2));
+
+        index.end_load(2);
+        EXPECT_TRUE(index.remove_scene("sounds").empty());
+        EXPECT_TRUE(index.contains(key("sounds/test1.wav")));
+    }
+
+    // Test 4: a load with an empty name doesn't let an unload of it empty the cache
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        load_scene(index, "sounds");
+        index.begin_load(1, "");
+
+        EXPECT_TRUE(index.remove_scene("").empty());
+        EXPECT_TRUE(index.contains(key("sounds/test1.wav")));
+    }
+}
+
+//==============================================================================
 //                                   Eviction
 //==============================================================================
 

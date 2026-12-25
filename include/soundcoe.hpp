@@ -39,7 +39,7 @@ namespace soundcoe
      * tracks can play at once. max_cache_size_mb is the size limit in MB for the cache of loaded audio, UNLIMITED_CACHE
      * removes the limit.
      * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
-     * OpenAL error.
+     * resource_exhausted (the audio thread can't start), OpenAL error.
      */
     [[nodiscard]] std::expected<void, error> initialize(const std::string &audio_root_directory,
                                                         std::size_t max_sources = 64,
@@ -53,13 +53,14 @@ namespace soundcoe
      * audio_root_directory, for audio that stays loaded until shutdown(). Call this before anything else, and call
      * shutdown() before initializing again.
      * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
-     * OpenAL error.
+     * resource_exhausted (the audio thread can't start), OpenAL error.
      */
     [[nodiscard]] std::expected<void, error> initialize(const init_config &config);
 
     /**
      * Stops all audio, unloads all loaded audio files and closes the audio device. Master volume, master pitch, mute
-     * and the listener go back to their defaults. Call initialize() to use soundcoe again.
+     * and the listener go back to their defaults. Call initialize() to use soundcoe again. Does nothing when soundcoe
+     * is not initialized. When soundcoe is linked into a DLL, call it before the program exits, or the exit can hang.
      */
     void shutdown();
 
@@ -70,11 +71,17 @@ namespace soundcoe
      * Loads a scene's audio into memory, so its files can be played. scene_name is the scene's folder under the audio
      * root. Every audio file in it is loaded, subfolders included. A file that fails to load is logged and skipped. It
      * doesn't fail the call. A folder with no audio files counts as loaded. Loading a loaded scene again does nothing.
+     * If unload_scene() is called for the scene during the load, the load stops early and succeeds, and the scene isn't
+     * loaded.
      * Errors: not_initialized, invalid_argument (empty name), directory_not_found, filesystem_error.
      */
     [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);
 
-    // Unloads a scene's audio from memory and stops what plays from it. Errors: not_initialized.
+    /**
+     * Unloads a scene's audio from memory and stops what plays from it. If another thread is still loading the scene,
+     * that load is stopped too, and the scene isn't loaded.
+     * Errors: not_initialized.
+     */
     [[nodiscard]] std::expected<void, error> unload_scene(const std::string &scene_name);
 
     // Checks if a scene is loaded.
@@ -383,23 +390,32 @@ namespace soundcoe
 
     /**
      * Sets the listener's position, velocity, forward and up at once. forward and up must be normalized.
-     * Errors: not_initialized.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
      */
     [[nodiscard]] std::expected<void, error> update_listener(const vec3 &position,
                                                              const vec3 &velocity,
                                                              const vec3 &forward,
                                                              const vec3 &up = vec3::up());
 
-    // Sets the listener's position. Errors: not_initialized.
+    // Sets the listener's position. Errors: not_initialized, invalid_argument (a value that isn't finite).
     [[nodiscard]] std::expected<void, error> set_listener_position(const vec3 &position);
 
-    // Sets the listener's velocity, used for the doppler effect. Errors: not_initialized.
+    /**
+     * Sets the listener's velocity, used for the doppler effect.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
+     */
     [[nodiscard]] std::expected<void, error> set_listener_velocity(const vec3 &velocity);
 
-    // Sets the listener's forward direction. forward must be normalized. Errors: not_initialized.
+    /**
+     * Sets the listener's forward direction. forward must be normalized.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
+     */
     [[nodiscard]] std::expected<void, error> set_listener_forward(const vec3 &forward);
 
-    // Sets the listener's up direction. up must be normalized. Errors: not_initialized.
+    /**
+     * Sets the listener's up direction. up must be normalized.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
+     */
     [[nodiscard]] std::expected<void, error> set_listener_up(const vec3 &up);
 
     // Gets the listener's position.

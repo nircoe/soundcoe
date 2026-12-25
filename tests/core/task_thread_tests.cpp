@@ -348,4 +348,54 @@ TEST_F(TaskThreadTests, Inline)
                 EXPECT_EQ(order[i], i);
         }
     }
+
+    // Test 5: a caller that waits in run_pending while the thread starts leaves later tasks to the thread
+    {
+        for (int i = 0; i < 50; ++i)
+        {
+            SCOPED_TRACE(i);
+            std::atomic<bool> slow_started = false;
+            std::atomic<bool> release = false;
+            std::atomic<bool> waiter_started = false;
+            std::thread::id task_id;
+            std::thread::id runner_id;
+            std::thread::id waiter_id;
+            task_thread tasks(SHORT_PERIOD, idle_step);
+
+            std::thread runner([&]()
+            {
+                runner_id = std::this_thread::get_id();
+                tasks.post([&]()
+                {
+                    slow_started = true;
+                    while (!release)
+                        std::this_thread::yield();
+                });
+                tasks.run_pending();
+            });
+            while (!slow_started)
+                std::this_thread::yield();
+            std::thread waiter([&]()
+            {
+                waiter_id = std::this_thread::get_id();
+                waiter_started = true;
+                tasks.run_pending();
+            });
+            while (!waiter_started)
+                std::this_thread::yield();
+            // Nothing shows that the waiter reached the run mutex, so give it time. Too little only weakens the test.
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
+            tasks.start();
+            tasks.post([&]() { task_id = std::this_thread::get_id(); });
+            release = true;
+            runner.join();
+            waiter.join();
+            tasks.stop();
+
+            EXPECT_NE(task_id, std::thread::id());
+            EXPECT_NE(task_id, runner_id);
+            EXPECT_NE(task_id, waiter_id);
+        }
+    }
 }

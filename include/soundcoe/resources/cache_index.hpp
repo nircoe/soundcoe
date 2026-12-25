@@ -14,8 +14,8 @@ namespace soundcoe
     namespace internal
     {
         /**
-         * Tracks the loaded scenes and which files are cached, and picks what to evict. A key is the file's full path.
-         * Makes no OpenAL calls. Has no mutex, the owner locks.
+         * Tracks the loaded scenes, the running loads and which files are cached, and picks what to evict. A key is the
+         * file's full path. Makes no OpenAL calls. Has no mutex, the owner locks.
          */
         class cache_index
         {
@@ -27,6 +27,7 @@ namespace soundcoe
             };
 
             std::unordered_map<std::string, entry> m_entries;
+            std::unordered_map<std::size_t, std::string> m_loads; // scene name of each running load
             std::filesystem::path m_audio_root;
             std::vector<std::string> m_scenes;
             std::size_t m_max_size = 0;
@@ -44,8 +45,14 @@ namespace soundcoe
             [[nodiscard]] static std::expected<std::vector<std::string>, error> scan_scene(
                 const std::filesystem::path &audio_root, const std::string &scene_name);
 
+            // load is a number the owner never uses twice.
+            void begin_load(std::size_t load, const std::string &scene_name);
+            void end_load(std::size_t load);
+            // False once remove_scene() ended the load.
+            [[nodiscard]] bool is_load_running(std::size_t load) const;
+
             void add_scene(const std::string &scene_name);
-            // Returns the keys that are no longer cached.
+            // Also ends the running loads of the scene. Returns the keys that are no longer cached.
             [[nodiscard]] std::vector<std::string> remove_scene(const std::string &scene_name);
             [[nodiscard]] bool is_scene_loaded(const std::string &scene_name) const;
 
