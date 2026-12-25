@@ -14,7 +14,7 @@ using namespace soundcoe::internal;
 namespace
 {
     constexpr std::chrono::milliseconds SHORT_PERIOD(1);
-    constexpr std::chrono::milliseconds LONG_PERIOD(60000);
+    [[maybe_unused]] constexpr std::chrono::milliseconds LONG_PERIOD(60000);
 
     bool idle_step()
     {
@@ -36,6 +36,8 @@ class TaskThreadTests : public ::testing::Test
 
 TEST_F(TaskThreadTests, Tasks)
 {
+#ifndef __EMSCRIPTEN__
+    // Needs threads, web has none
     // Test 1: tasks run in the order they were posted, on another thread
     {
         std::vector<int> order;
@@ -102,6 +104,7 @@ TEST_F(TaskThreadTests, Tasks)
 
         EXPECT_EQ(failed, 0);
     }
+#endif
 
     // Test 4: a task's data is freed right after it runs, before the next task
     {
@@ -125,6 +128,8 @@ TEST_F(TaskThreadTests, Tasks)
 
 TEST_F(TaskThreadTests, Step)
 {
+#ifndef __EMSCRIPTEN__
+    // Needs threads, web has none
     // Test 1: the step waits for a task, repeats while it returns true and stops when it returns false
     {
         std::atomic<int> steps = 0;
@@ -181,6 +186,7 @@ TEST_F(TaskThreadTests, Step)
 
         EXPECT_TRUE(wait_until([&]() { return ran.load(); }));
     }
+#endif
 
     // Test 4: the step also runs between queued tasks, so slow ones don't hold it back
     {
@@ -210,6 +216,8 @@ TEST_F(TaskThreadTests, Step)
 
 TEST_F(TaskThreadTests, Stop)
 {
+    SKIP_WITHOUT_THREADS();
+
     // Test 1: stop finishes the queued tasks, with a thread and without one
     for (bool threaded : {true, false})
     {
@@ -295,6 +303,8 @@ TEST_F(TaskThreadTests, Inline)
         EXPECT_EQ(order, (std::vector<int>{1, 2}));
     }
 
+#ifndef __EMSCRIPTEN__
+    // Needs threads, web has none
     // Test 3: run_pending does nothing while the thread runs
     {
         std::atomic<bool> on_caller = false;
@@ -398,4 +408,5 @@ TEST_F(TaskThreadTests, Inline)
             EXPECT_NE(task_id, waiter_id);
         }
     }
+#endif
 }

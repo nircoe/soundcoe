@@ -87,12 +87,12 @@ TEST_F(ErrorHandlerTests, CheckALCError)
 
     // Test 2: a bad call gives an alc_error with the ALC error name in the message
     {
-        alcGetIntegerv(m_audio_context.get_device(), 999999, 1, nullptr);
+        alcGetString(m_audio_context.get_device(), 999999);
 
         auto r = error_handler::check_alc_error(m_audio_context.get_device(), "Test Operation");
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::alc_error);
-        EXPECT_NE(r.error().message.find("ALC_INVALID_VALUE"), std::string::npos);
+        EXPECT_NE(r.error().message.find("ALC_INVALID_ENUM"), std::string::npos);
         EXPECT_NE(r.error().message.find("Test Operation"), std::string::npos);
     }
 }
@@ -106,9 +106,9 @@ TEST_F(ErrorHandlerTests, ClearErrorFunctions)
     ALenum second_al_call = error_handler::clear_openal_error();
     EXPECT_EQ(second_al_call, AL_NO_ERROR);
 
-    alcGetIntegerv(m_audio_context.get_device(), 999999, 1, nullptr);
+    alcGetString(m_audio_context.get_device(), 999999);
     ALCenum alc_error = error_handler::clear_alc_error(m_audio_context.get_device());
-    EXPECT_EQ(alc_error, ALC_INVALID_VALUE);
+    EXPECT_EQ(alc_error, ALC_INVALID_ENUM);
 
     ALCenum second_alc_call = error_handler::clear_alc_error(m_audio_context.get_device());
     EXPECT_EQ(second_alc_call, ALC_NO_ERROR);

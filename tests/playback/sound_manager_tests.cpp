@@ -1128,6 +1128,8 @@ TEST_F(SoundManagerTests, PlaybackControlErrors)
         EXPECT_FALSE(music_state_of(500));
     }
 
+#ifndef __EMSCRIPTEN__
+    // Web sees that a sound ended only when the page is idle, which never happens during a test
     // Test 4: pause and resume on a sound that ended don't start it again
     {
         test_audio_files::create_wav_file(test_audio_files::s_general_dir / "short.wav", 4410);
@@ -1143,6 +1145,7 @@ TEST_F(SoundManagerTests, PlaybackControlErrors)
         EXPECT_EQ(r.error().code, error_code::invalid_state);
         EXPECT_EQ(sound_state_of(*handle), sound_state::stopped);
     }
+#endif
 }
 
 //==============================================================================

@@ -326,7 +326,7 @@ TEST_F(PublicApiTests, Fades)
         EXPECT_TRUE(fade_to_volume_music(*music, 0.3f, 0.2f));
     }
 
-    // Test 3: fade outs end with no update() call, and calling it is harmless
+    // Test 3: fade outs end with no update() call, and calling it is harmless. Web has no audio thread, so it needs it.
     {
         auto sound = play_sound("click.wav");
         auto music = play_music("background.wav");
@@ -335,7 +335,14 @@ TEST_F(PublicApiTests, Fades)
 
         EXPECT_TRUE(fade_out_sound(*sound, 0.1f));
         EXPECT_TRUE(fade_out_music(*music, 0.1f));
-        EXPECT_TRUE(wait_until([&]() { return !is_sound_playing(*sound) && !is_music_playing(*music); }));
+        auto both_ended = [&]()
+        {
+#ifdef __EMSCRIPTEN__
+            soundcoe::update();
+#endif
+            return !is_sound_playing(*sound) && !is_music_playing(*music);
+        };
+        EXPECT_TRUE(wait_until(both_ended));
         update();
     }
 
