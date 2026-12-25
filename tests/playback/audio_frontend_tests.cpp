@@ -987,9 +987,7 @@ TEST_F(AudioFrontendTests, SmallCache)
 
 TEST_F(AudioFrontendTests, FadesWithoutUpdate)
 {
-#ifdef __EMSCRIPTEN__
-    GTEST_SKIP() << "Needs threads, web has none";
-#endif
+    SKIP_WITHOUT_THREADS();
 
     initialize_frontend();
 
@@ -1067,9 +1065,7 @@ TEST_F(AudioFrontendTests, FadesWithoutUpdate)
 
 TEST_F(AudioFrontendTests, ConcurrentPlays)
 {
-#ifdef __EMSCRIPTEN__
-    GTEST_SKIP() << "Needs threads, web has none";
-#endif
+    SKIP_WITHOUT_THREADS();
 
     initialize_frontend();
 
@@ -1102,9 +1098,7 @@ TEST_F(AudioFrontendTests, ConcurrentPlays)
 
 TEST_F(AudioFrontendTests, ConcurrentScenes)
 {
-#ifdef __EMSCRIPTEN__
-    GTEST_SKIP() << "Needs threads, web has none";
-#endif
+    SKIP_WITHOUT_THREADS();
 
     // Only one of the two files fits in 1 MB, so a play often has to decode
     constexpr std::uint32_t LARGE_WAV_BYTES = 600000;
@@ -1202,9 +1196,7 @@ TEST_F(AudioFrontendTests, ConcurrentScenes)
 
 TEST_F(AudioFrontendTests, UnloadDuringLoad)
 {
-#ifdef __EMSCRIPTEN__
-    GTEST_SKIP() << "Needs threads, web has none";
-#endif
+    SKIP_WITHOUT_THREADS();
 
     // Its own root with no general, so every buffer belongs to the scene
     const auto directory = create_scene("unload_root/many");
@@ -1246,9 +1238,7 @@ TEST_F(AudioFrontendTests, UnloadDuringLoad)
 
 TEST_F(AudioFrontendTests, ShutdownDuringLoad)
 {
-#ifdef __EMSCRIPTEN__
-    GTEST_SKIP() << "Needs threads, web has none";
-#endif
+    SKIP_WITHOUT_THREADS();
 
     const auto directory = create_scene("many");
     for (int i = 0; i < 20; ++i)
@@ -1310,9 +1300,7 @@ TEST_F(AudioFrontendTests, ShutdownDuringLoad)
 
 TEST_F(AudioFrontendTests, ConcurrentCalls)
 {
-#ifdef __EMSCRIPTEN__
-    GTEST_SKIP() << "Needs threads, web has none";
-#endif
+    SKIP_WITHOUT_THREADS();
 
     initialize_frontend();
 

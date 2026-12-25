@@ -216,9 +216,7 @@ TEST_F(TaskThreadTests, Step)
 
 TEST_F(TaskThreadTests, Stop)
 {
-#ifdef __EMSCRIPTEN__
-    GTEST_SKIP() << "Needs threads, web has none";
-#endif
+    SKIP_WITHOUT_THREADS();
 
     // Test 1: stop finishes the queued tasks, with a thread and without one
     for (bool threaded : {true, false})

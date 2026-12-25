@@ -90,6 +90,9 @@ server.listen(0, '127.0.0.1', () => {
     console.error(`Chrome exited before the tests reported (${signal || code})`);
     finish(1);
   });
+  // Chrome runs in its own process group, so Ctrl-C doesn't reach it. 130 and 143 are what a shell reports.
+  process.on('SIGINT', () => finish(130));
+  process.on('SIGTERM', () => finish(143));
   // 124 is what the timeout command exits with
   setTimeout(() => {
     console.log('TIMEOUT');

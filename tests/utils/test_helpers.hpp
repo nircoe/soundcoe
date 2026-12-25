@@ -9,6 +9,13 @@
 #include <thread>
 #include <vector>
 
+// A macro, so the skip returns from the test itself
+#ifdef __EMSCRIPTEN__
+    #define SKIP_WITHOUT_THREADS() GTEST_SKIP() << "Needs threads, web has none"
+#else
+    #define SKIP_WITHOUT_THREADS()
+#endif
+
 inline void expect_vec3_near(const soundcoe::vec3 &actual, const soundcoe::vec3 &expected)
 {
     EXPECT_NEAR(actual.x, expected.x, 1e-5f);
