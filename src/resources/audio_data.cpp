@@ -5,6 +5,8 @@
 #include <dr_libs/dr_wav.h>
 #include <stb/stb_vorbis.h>
 #include <cstdlib>
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 #if SOUNDCOE_USE_LOGCOE
@@ -94,6 +96,52 @@ namespace soundcoe
         audio_data::~audio_data()
         {
             cleanup();
+        }
+
+        std::expected<audio_data, error> audio_data::load_from_file(const std::string &filename)
+        {
+            std::error_code ec;
+            bool exists = std::filesystem::exists(filename, ec);
+            if (ec)
+                return std::unexpected(
+                    error_handler::make_filesystem_error("audio_data::load_from_file", filename, ec));
+            if (!exists)
+                return std::unexpected(
+                    error_handler::make_error(error_code::file_not_found,
+                                              "audio_data::load_from_file: File does not exist: \"" + filename + "\""));
+
+            bool is_regular = std::filesystem::is_regular_file(filename, ec);
+            if (ec)
+                return std::unexpected(
+                    error_handler::make_filesystem_error("audio_data::load_from_file", filename, ec));
+            if (!is_regular)
+                return std::unexpected(
+                    error_handler::make_error(error_code::invalid_argument,
+                                              "audio_data::load_from_file: Not a regular file: \"" + filename + "\""));
+
+            auto data = [&]() -> std::expected<audio_data, error>
+            {
+                switch (detect_format(filename))
+                {
+                    case audio_format::wav:
+                        return load_from_wav(filename);
+                    case audio_format::mp3:
+                        return load_from_mp3(filename);
+                    case audio_format::ogg:
+                        return load_from_ogg(filename);
+                    case audio_format::unsupported:
+                        return std::unexpected(error_handler::make_error(
+                            error_code::unsupported_format,
+                            "audio_data::load_from_file: Unsupported audio format: " + filename));
+                }
+                std::unreachable();
+            }();
+            if (data && data->get_openal_format() == AL_NONE)
+                return std::unexpected(error_handler::make_error(
+                    error_code::unsupported_format,
+                    "audio_data::load_from_file: Only mono and stereo are supported: " + filename));
+
+            return data;
         }
 
         std::expected<audio_data, error> audio_data::load_from_wav(const std::string &filename)

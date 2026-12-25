@@ -3,10 +3,6 @@
 #include <AL/alc.h>
 #include <gtest/gtest.h>
 #include <utils/test_fail_points.hpp>
-#include <chrono>
-#include <future>
-#include <thread>
-#include <vector>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
@@ -35,36 +31,7 @@ TEST_F(AudioContextTests, InitializationAndShutdown)
         EXPECT_NE(m_audio_context.get_context(), nullptr);
     }
 
-    // Test 2: reads from several threads stay valid
-    {
-        const int num_threads = 4;
-        std::vector<std::future<bool>> futures;
-
-        for (int i = 0; i < num_threads; ++i)
-        {
-            futures.push_back(std::async(std::launch::async, [&]()
-            {
-                bool all_succeeded = true;
-
-                for (int j = 0; j < 10; ++j)
-                {
-                    all_succeeded &= m_audio_context.is_initialized();
-                    all_succeeded &= (m_audio_context.get_device() != nullptr);
-                    all_succeeded &= (m_audio_context.get_context() != nullptr);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                }
-
-                return all_succeeded;
-            }));
-        }
-
-        for (auto &future : futures)
-        {
-            EXPECT_TRUE(future.get());
-        }
-    }
-
-    // Test 3: shutdown can be called repeatedly
+    // Test 2: shutdown can be called repeatedly
     {
         EXPECT_TRUE(m_audio_context.shutdown());
         EXPECT_TRUE(m_audio_context.shutdown());

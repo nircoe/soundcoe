@@ -1,9 +1,6 @@
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe/core/types.hpp>
 #include <soundcoe_config.hpp>
-#include <filesystem>
-#include <system_error>
 #include <utility>
 
 #if SOUNDCOE_USE_LOGCOE
@@ -14,25 +11,6 @@ namespace soundcoe
 {
     namespace internal
     {
-        std::expected<void, error> sound_buffer::load_from_audio_data(audio_data &&audio_data_)
-        {
-            if (audio_data_.get_openal_format() == AL_NONE)
-                return std::unexpected(error_handler::make_error(
-                    error_code::unsupported_format,
-                    "sound_buffer::load_from_audio_data: Only mono and stereo are supported: " + m_filename));
-
-            const void *data = audio_data_.get_pcm_data();
-            m_format = audio_data_.get_openal_format();
-            m_size = audio_data_.get_pcm_data_size();
-            m_sample_rate = audio_data_.get_sample_rate();
-            m_duration = audio_data_.get_duration();
-
-            if (auto r = generate_buffer(data); !r) return r;
-
-            m_loaded = true;
-            return {};
-        }
-
         std::expected<void, error> sound_buffer::generate_buffer(const void *data)
         {
             alGenBuffers(1, &m_buffer_id);
@@ -81,53 +59,20 @@ namespace soundcoe
             return *this;
         }
 
-        std::expected<void, error> sound_buffer::load_from_file(const std::string &filename)
+        std::expected<void, error> sound_buffer::load(const std::string &key, const audio_data &audio_data_)
         {
             unload();
 
-            std::filesystem::path file_path(filename);
-            std::error_code ec;
-            bool exists = std::filesystem::exists(file_path, ec);
-            if (ec)
-                return std::unexpected(
-                    error_handler::make_filesystem_error("sound_buffer::load_from_file", filename, ec));
-            if (!exists)
-                return std::unexpected(error_handler::make_error(
-                    error_code::file_not_found,
-                    "sound_buffer::load_from_file: File does not exist: \"" + filename + "\""));
+            m_filename = key;
+            m_format = audio_data_.get_openal_format();
+            m_size = audio_data_.get_pcm_data_size();
+            m_sample_rate = audio_data_.get_sample_rate();
+            m_duration = audio_data_.get_duration();
 
-            bool is_regular = std::filesystem::is_regular_file(file_path, ec);
-            if (ec)
-                return std::unexpected(
-                    error_handler::make_filesystem_error("sound_buffer::load_from_file", filename, ec));
-            if (!is_regular)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    "sound_buffer::load_from_file: Not a regular file: \"" + filename + "\""));
+            if (auto r = generate_buffer(audio_data_.get_pcm_data()); !r) return r;
 
-            m_filename = filename;
-
-            auto data = [&]() -> std::expected<audio_data, error>
-            {
-                switch (audio_data::detect_format(filename))
-                {
-                    case audio_format::wav:
-                        return audio_data::load_from_wav(filename);
-                    case audio_format::mp3:
-                        return audio_data::load_from_mp3(filename);
-                    case audio_format::ogg:
-                        return audio_data::load_from_ogg(filename);
-                    case audio_format::unsupported:
-                        return std::unexpected(error_handler::make_error(
-                            error_code::unsupported_format,
-                            "sound_buffer::load_from_file: Unsupported audio format: " + filename));
-                }
-                std::unreachable();
-            }();
-            if (!data) return std::unexpected(data.error());
-            if (auto r = load_from_audio_data(std::move(*data)); !r) return r;
-
-            logcoe::info("sound_buffer::load_from_file: sound_buffer loaded successfully");
+            m_loaded = true;
+            logcoe::info("sound_buffer::load: sound_buffer loaded successfully");
             return {};
         }
 

@@ -16,7 +16,6 @@ jobs:
       COMMON_CMAKE_FLAGS: >-
         -DCMAKE_BUILD_TYPE=Release
         -DSOUNDCOE_BUILD_TESTS=ON
-        -DSOUNDCOE_USE_LOGCOE=ON
         -DSOUNDCOE_ONLY_NULL_BACKEND=ON
         -DCMAKE_C_COMPILER_LAUNCHER=ccache
         -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -28,14 +27,14 @@ jobs:
           - name: "Linux GCC"
             compiler: gcc
             cmake-generator: 'Ninja'
-            cmake-options: '-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++'
+            cmake-options: '-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DSOUNDCOE_USE_LOGCOE=OFF'
 
           # OpenAL-Soft's bundled fmt 11.1.1 calls malloc/free without including <cstdlib>,
           # and libc++ does not pull it in, so the Clang build force-includes it.
           - name: "Linux Clang"
             compiler: clang
             cmake-generator: 'Ninja'
-            cmake-options: '-DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 "-DCMAKE_CXX_FLAGS=-stdlib=libc++ -include cstdlib" -DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++'
+            cmake-options: '-DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 "-DCMAKE_CXX_FLAGS=-stdlib=libc++ -include cstdlib" -DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++ -DSOUNDCOE_USE_LOGCOE=ON'
 
     steps:
     - name: Checkout repository
@@ -80,7 +79,12 @@ jobs:
       uses: actions/checkout@v7
 
     - name: Check formatting
-      run: git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run -Werror
+      run: |
+        clang-format --version
+        count=$(git ls-files '*.cpp' '*.hpp' | wc -l)
+        echo "Checking $count files"
+        [ "$count" -gt 0 ]
+        git ls-files '*.cpp' '*.hpp' | xargs -r clang-format --dry-run -Werror
       shell: bash
 
   coverage:

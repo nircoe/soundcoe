@@ -3,7 +3,6 @@
 #include <soundcoe/core/error.hpp>
 #include <AL/alc.h>
 #include <expected>
-#include <mutex>
 #include <string>
 
 namespace soundcoe
@@ -14,7 +13,6 @@ namespace soundcoe
         {
             ALCdevice *m_device = nullptr;
             ALCcontext *m_context = nullptr;
-            mutable std::mutex m_mutex;
             bool m_initialized = false;
 
             audio_context(const audio_context &) = delete;

@@ -21,10 +21,10 @@ soundcoe/
 ├── include/
 │   ├── soundcoe.hpp                # Public black box API
 │   └── soundcoe/
-│       ├── core/                   # audio_context, error, error_handler, fail_point, types
-│       ├── resources/              # resource_manager, sound_buffer, sound_source
+│       ├── core/                   # audio_context, error, error_handler, fail_point, task_thread, types
+│       ├── resources/              # audio_data, cache_index, resource_manager, sound_buffer, sound_source
 │       ├── utils/                  # Math utilities
-│       └── playback/               # sound_manager singleton
+│       └── playback/               # audio_frontend, sound_manager
 ├── src/                            # Implementation files
 ├── cmake/                          # Modular CMake configuration (openal_soft.cmake, etc.)
 ├── external/                       # Third-party libraries (dr_libs, stb)
@@ -34,29 +34,34 @@ soundcoe/
 
 ## Continuous Integration
 
-- CI runs on pushes and pull requests to main (drafts are skipped).
+- CI runs on pushes and pull requests to main (drafts are skipped). \
   All builds are Release except the coverage job, which is Debug.
 - Linux builds with GCC and Clang, Windows with MSVC and MinGW, macOS with Clang.
+- The Linux GCC job builds with `-DSOUNDCOE_USE_LOGCOE=OFF`, the Linux Clang and coverage jobs with it `ON`.
 - Linux and Windows run the full suite headlessly with `-DSOUNDCOE_ONLY_NULL_BACKEND=ON` and `ALSOFT_DRIVERS=null`,
-  because OpenAL-Soft skips the null backend by default.
+  because [OpenAL-Soft](https://github.com/kcat/openal-soft) skips the null backend by default.
 - macOS uses real CoreAudio.
 - The Linux Clang job builds with libc++ (installed in `ci-linux.yml`), because libstdc++'s `<expected>` is incompatible
   with Clang.
 - A Format Check job (Linux) runs `clang-format --dry-run -Werror` on every tracked `.cpp`/`.hpp`.
 - A Coverage job (Linux GCC) reports test coverage, see below.
-- Web is build-only. Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
+- Web is build-only. \
+  Tests are not built (they link the `OpenAL` target, which Emscripten does not have).
 
 The null backend has no audible output, so verify playback locally.
 
 ### Coverage
 
 The Linux coverage job builds with GCC Debug and `--coverage`, runs `soundcoe_tests` on the null backend, and reports
-with `gcovr`. It covers `src/` and `include/` only. The job fails below a floor: lines 97%, functions 99%, branches 91%.
+with `gcovr`. \
+It covers `src/` and `include/` only. \
+The job fails below a floor: lines 97%, functions 99%, branches 91%. \
 The floor sits just under the current numbers and can be raised later.
 
 - The job summary has a per-file table of line, function and branch coverage.
 - The full HTML report is one file with per-line detail and opens in the browser.
-- On PRs from this repo, a comment shows the totals and links the report. It updates in place on each push.
+- On PRs from this repo, a comment shows the totals and links the report. \
+  It updates in place on each push. \
   PRs from forks and from Dependabot get no comment, their token is read-only.
 
 Check that the lines you add or change are covered by your tests, or say why not in the PR.
@@ -64,7 +69,8 @@ Check that the lines you add or change are covered by your tests, or say why not
 ## Making Changes
 
 ### Code Style
-- Formatting follows `.clang-format`. CI checks it, and `git clang-format` formats your changed lines before you push
+- Formatting follows `.clang-format`. \
+  CI checks it, and `git clang-format` formats your changed lines before you push
 - Follow existing naming conventions:
   - File names: `snake_case`
   - Classes/structs/enums (types and enumerators): `snake_case`
@@ -74,20 +80,24 @@ Check that the lines you add or change are covered by your tests, or say why not
   - Globals: `g_snake_case`
 
   Sometimes a parameter's natural name collides with its own type name under this all-snake_case
-  scheme, like a `vec3` parameter that would naturally be called `vec3`. In that case, add a
+  scheme, like a `vec3` parameter that would naturally be called `vec3`. \
+  In that case, add a
   trailing underscore to the parameter name (`vec3_`), never a leading one (those are reserved for
   the compiler) and never an `m_`/`s_`/`g_` prefix (those already mean something else).
 - Keep lines up to 120 characters
 
 ### Error Handling
-- `error_handler::make_error(code, message)` is the only place an error is created. It logs once and returns an `error`
+- `error_handler::make_error(code, message)` is the only place an error is created. \
+  It logs once and returns an `error`
 - Pass an error up with `return std::unexpected(r.error());`, never log it again
 - Operations that succeed or fail return `std::expected<void, error>`, functions that produce a value return
   `std::expected<T, error>`
-- Every function returning `std::expected` or `error` is `[[nodiscard]]`. To drop an already-logged failure on purpose,
+- Every function returning `std::expected` or `error` is `[[nodiscard]]`. \
+  To drop an already-logged failure on purpose,
   write `static_cast<void>(expr);`
 - Plain getters and cheap queries return plain values, not `std::expected`
-- No exceptions in `src/`
+- Never throw in `src/`. \
+  Catch only where the standard library reports a failure no other way
 
 Tests assert the code:
 ```cpp
@@ -103,17 +113,24 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 
 ### Testing Guidelines
 - Tests mirror the header layout: `tests/<dir>/<name>_tests.cpp` for `include/soundcoe/<dir>/<name>.hpp`
-- Ensure thread safety tests pass for concurrent operations
-- To test an OpenAL or ALC failure, use a fail point (`core/fail_point.hpp`). It exists only when
+- `SoundManagerTests` drive `sound_manager` directly, with no audio thread. \
+  Fail point tests of playback belong there,
+  because a running audio thread also makes OpenAL calls, so "fail call N" would be random
+- To test an OpenAL or ALC failure, use a fail point (`core/fail_point.hpp`). \
+  It exists only when
   `SOUNDCOE_BUILD_TESTS=ON`, and `should_fail(point)` is always false otherwise
-- In a test, arm a point with `fail_point_guard` from `tests/utils/test_fail_points.hpp`. It fails the nth call to that
+- In a test, arm a point with `fail_point_guard` from `tests/utils/test_fail_points.hpp`. \
+  It fails the nth call to that
   point once and disarms on scope exit
 - `sweep_fail_point` runs a scenario with the point armed for call 1, 2, 3 and so on, so every call site is covered
 - To cover a new OpenAL call, add a `fail_point` entry and check `should_fail` next to the call
+- To act in the middle of a decode, give `audio_frontend` its own decode function. \
+  That constructor exists only in test builds too
 
 ### Commit Messages
 
-PR title uses the commit format below, it becomes the squashed commit message.
+PR title uses the commit format below, it becomes the squashed commit message. \
+Update README.md for user-facing changes and ARCHITECTURE.md for internal changes.
 
 Format:
 ```
@@ -126,7 +143,8 @@ Format:
 
 Style rules:
 - Header: `[Category]: Action description`
-- Categories, for example: API, Build, Feature, Docs, Production, Fix, CI, Core, Syntax. Use a new one if none fits
+- Categories, for example: API, Build, Feature, Docs, Production, Fix, CI, Core, Syntax. \
+  Use a new one if none fits
 - Action verbs: "Add", "Implement", "Fix", "Update", "Remove"
 - Bullet points: Group related features, start with action verbs
 
@@ -140,17 +158,13 @@ Examples:
 [Production]: Make soundcoe production-ready for external projects (#8)
 ```
 
-## Adding New Features
-
-1. Add to public API: Update `include/soundcoe.hpp` with a free function forwarding to the internal layer.
-   Fallible functions return `std::expected<..., error>`
-2. Implement internally: Add to appropriate layer (Core/Resources/Playback) with thread safety
-3. Add tests: Include functional and thread safety tests
-4. Update docs: Update README.md for user-facing changes and ARCHITECTURE.md for internal changes
-
 ## Thread Safety Guidelines
 
-When modifying soundcoe:
-
-1. Lock the class mutex in every public method that touches shared state.
-2. Keep the lock nesting direction: sound_manager, then resource_manager, then audio_context. Never call back up.
+- A new public function goes in `include/soundcoe.hpp` and forwards to `audio_frontend`. \
+  Fallible functions return `std::expected<..., error>`.
+- `audio_frontend` checks arguments and answers from its own tables, then posts the OpenAL work as a command.
+- Only commands and the step touch `sound_manager`. \
+  It and the classes under it have no mutex.
+- Never hold the state mutex during a decode, a directory scan, a wait or an OpenAL call.
+- Lock order: lifecycle mutex, `task_thread` run mutex, state mutex, `task_thread` queue mutex.
+- A posted command must not call `run_and_wait()`, `run_pending()` or `stop()` on the `task_thread`.

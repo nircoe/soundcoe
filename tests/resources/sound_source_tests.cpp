@@ -7,6 +7,7 @@
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
 #include <expected>
 #include <string>
@@ -94,7 +95,7 @@ TEST_F(SoundSourceTests, Playback)
     {
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
         sound_buffer buffer;
-        ASSERT_TRUE(buffer.load_from_file(filename));
+        ASSERT_TRUE(load_file(buffer, filename));
         sound_source source;
 
         EXPECT_TRUE(source.attach_buffer(buffer));
@@ -113,7 +114,7 @@ TEST_F(SoundSourceTests, Playback)
     {
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
         sound_buffer buffer;
-        ASSERT_TRUE(buffer.load_from_file(filename));
+        ASSERT_TRUE(load_file(buffer, filename));
         sound_source source;
 
         ASSERT_TRUE(source.attach_buffer(buffer));
@@ -270,7 +271,7 @@ TEST_F(SoundSourceTests, StateTransitions)
 {
     std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
     sound_buffer buffer;
-    ASSERT_TRUE(buffer.load_from_file(filename));
+    ASSERT_TRUE(load_file(buffer, filename));
 
     // Test 1: a looping source keeps playing, so play and a second play stay a success
     {
@@ -335,7 +336,7 @@ TEST_F(SoundSourceTests, StateTransitions)
     // Test 5: attaching a second buffer replaces the first
     {
         sound_buffer other;
-        ASSERT_TRUE(other.load_from_file((test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
+        ASSERT_TRUE(load_file(other, (test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
         sound_source source;
 
         ASSERT_TRUE(source.attach_buffer(buffer));
@@ -396,7 +397,7 @@ TEST_F(SoundSourceTests, SetterFailures)
     {
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
         sound_buffer buffer;
-        ASSERT_TRUE(buffer.load_from_file(filename));
+        ASSERT_TRUE(load_file(buffer, filename));
         sound_source source;
         ASSERT_TRUE(source.attach_buffer(buffer));
         ASSERT_TRUE(source.set_looping(true));
@@ -418,7 +419,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
 {
     std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
     sound_buffer buffer;
-    ASSERT_TRUE(buffer.load_from_file(filename));
+    ASSERT_TRUE(load_file(buffer, filename));
 
     // Test 1: create fails at the generate step and at each property it sets
     {
@@ -445,7 +446,7 @@ TEST_F(SoundSourceTests, LifecycleFailures)
     // Test 3: attach fails at the detach of the old buffer or at the new attach
     {
         sound_buffer other;
-        ASSERT_TRUE(other.load_from_file((test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
+        ASSERT_TRUE(load_file(other, (test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
 
         int failed_runs = count_failed_runs(MAX_CALLS, [&](int nth_call)
         {

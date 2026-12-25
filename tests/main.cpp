@@ -19,12 +19,15 @@ int print_help()
     std::cout << "  ErrorHandlerTests        - ErrorHandler functionality tests" << std::endl;
     std::cout << "  ErrorTests               - error type and to_string tests" << std::endl;
     std::cout << "  FailPointTests           - failure injection hook tests" << std::endl;
+    std::cout << "  TaskThreadTests          - task queue and periodic step tests" << std::endl;
     std::cout << "  Vec3Tests                - vec3 math operations tests" << std::endl;
     std::cout << "  MathTests                - Math utility functions tests" << std::endl;
-    std::cout << "  ResourceManagerTests     - ResourceManager comprehensive functionality tests" << std::endl;
+    std::cout << "  ResourceManagerTests     - source pool and buffer tests" << std::endl;
     std::cout << "  AudioDataTests           - AudioData decoder failure tests" << std::endl;
+    std::cout << "  CacheIndexTests          - scenes, file lookup and eviction tests" << std::endl;
     std::cout << "  SoundBufferTests         - SoundBuffer loading and management tests" << std::endl;
     std::cout << "  SoundSourceTests         - SoundSource playback and properties tests" << std::endl;
+    std::cout << "  AudioFrontendTests       - handles, scenes and calls from several threads tests" << std::endl;
     std::cout << "  SoundManagerTests        - SoundManager high-level audio management tests" << std::endl;
     std::cout << std::endl;
     std::cout << "Example usage:" << std::endl;
@@ -46,10 +49,11 @@ int main(int argc, char **argv)
     std::cout << "===================================================" << std::endl;
     std::cout << std::endl;
     std::cout << "Comprehensive testing for soundcoe audio library." << std::endl;
-    std::cout << "Testing Core Layer: AudioContext, ErrorHandler, Error, Types (Vec3)" << std::endl;
-    std::cout << "Testing Resources Layer: ResourceManager, SoundBuffer, SoundSource, AudioData" << std::endl;
+    std::cout << "Testing Core Layer: AudioContext, ErrorHandler, Error, TaskThread, Types (Vec3)" << std::endl;
+    std::cout << "Testing Resources Layer: ResourceManager, SoundBuffer, SoundSource, AudioData, CacheIndex"
+              << std::endl;
     std::cout << "Testing Utils Layer: Math utility functions" << std::endl;
-    std::cout << "Testing Playback Layer: SoundManager with fade effects and audio control" << std::endl;
+    std::cout << "Testing Playback Layer: AudioFrontend, SoundManager with fade effects and audio control" << std::endl;
     std::cout << std::endl;
 
     testcoe::init(&argc, argv);

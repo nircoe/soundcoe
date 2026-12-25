@@ -5,11 +5,8 @@
 #include <soundcoe_config.hpp>
 #include <AL/al.h>
 #include <algorithm>
-#include <filesystem>
 #include <format>
 #include <initializer_list>
-#include <memory>
-#include <system_error>
 #include <utility>
 
 #if SOUNDCOE_USE_LOGCOE
@@ -22,12 +19,20 @@ namespace soundcoe
     {
         namespace
         {
-            [[nodiscard]] float fade_volume(const active_audio &audio)
+            using fade_clock = std::chrono::steady_clock;
+
+            [[nodiscard]] float fade_elapsed(const active_audio &audio, fade_clock::time_point now)
             {
-                if (audio.m_fade_elapsed >= audio.m_fade_duration) return audio.m_fade_target_volume;
+                return std::chrono::duration<float>(now - audio.m_fade_start).count();
+            }
+
+            [[nodiscard]] float fade_volume(const active_audio &audio, fade_clock::time_point now)
+            {
+                float elapsed = fade_elapsed(audio, now);
+                if (elapsed >= audio.m_fade_duration) return audio.m_fade_target_volume;
 
                 float diff = audio.m_fade_target_volume - audio.m_fade_start_volume;
-                float volume = audio.m_fade_start_volume + ((audio.m_fade_elapsed / audio.m_fade_duration) * diff);
+                float volume = audio.m_fade_start_volume + ((elapsed / audio.m_fade_duration) * diff);
                 float min_volume = std::min(audio.m_fade_start_volume, audio.m_fade_target_volume);
                 float max_volume = std::max(audio.m_fade_start_volume, audio.m_fade_target_volume);
                 return std::clamp(volume, min_volume, max_volume);
@@ -36,55 +41,68 @@ namespace soundcoe
             // While fading, m_base_volume is only the fade's start or end point, so unmute reads the current level.
             [[nodiscard]] float unmuted_volume(const active_audio &audio)
             {
-                return audio.m_is_fading ? fade_volume(audio) : audio.m_base_volume;
+                return audio.m_is_fading ? fade_volume(audio, fade_clock::now()) : audio.m_base_volume;
             }
         } // namespace
 
+        sound_source &sound_manager::get_source(const active_audio &audio)
+        {
+            return *m_resource_manager.get_source_allocation(audio.m_source_index)->get().m_source;
+        }
+
         bool sound_manager::is_category_muted(bool category_mute) const
         {
-            return m_mute || category_mute;
+            return m_master.m_mute || category_mute;
         }
 
         float sound_manager::effective_volume(float base, float category_master, bool category_mute) const
         {
-            return is_category_muted(category_mute) ? 0.0f : base * m_master_volume * category_master;
+            return is_category_muted(category_mute) ? 0.0f : base * m_master.m_volume * category_master;
+        }
+
+        void sound_manager::start_fade(active_audio &audio, float start_volume, float target_volume, float duration)
+        {
+            audio.m_is_fading = true;
+            audio.m_fade_start_volume = start_volume;
+            audio.m_fade_target_volume = target_volume;
+            audio.m_fade_duration = duration;
+            audio.m_fade_start = fade_clock::now();
         }
 
         void sound_manager::end_fade(active_audio &audio)
         {
             audio.m_is_fading = false;
             audio.m_fade_duration = 0.0f;
-            audio.m_fade_elapsed = 0.0f;
             audio.m_fade_start_volume = 0.0f;
             audio.m_fade_target_volume = 0.0f;
         }
 
         void sound_manager::update_all_sounds_volume()
         {
-            auto set_volume = [](std::unique_ptr<sound_source> &audio, float value)
+            auto set_volume = [](sound_source &source, float value)
             {
-                if (auto r = audio->set_volume(value); !r)
+                if (auto r = source.set_volume(value); !r)
                     logcoe::warning("sound_manager::update_all_sounds_volume: Failed to set volume: " +
                                     r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
-            { return is_category_muted(m_sounds_mute) ? 0.0f : unmuted_volume(audio); };
-            update_all_audio_property(m_active_sounds, set_volume, get_base_volume, m_master_volume,
-                                      m_master_sounds_volume);
+            { return is_category_muted(m_master.m_sounds_mute) ? 0.0f : unmuted_volume(audio); };
+            update_all_audio_property(m_active_sounds, set_volume, get_base_volume, m_master.m_volume,
+                                      m_master.m_sounds_volume);
         }
 
         void sound_manager::update_all_music_volume()
         {
-            auto set_volume = [](std::unique_ptr<sound_source> &audio, float value)
+            auto set_volume = [](sound_source &source, float value)
             {
-                if (auto r = audio->set_volume(value); !r)
+                if (auto r = source.set_volume(value); !r)
                     logcoe::warning("sound_manager::update_all_music_volume: Failed to set volume: " +
                                     r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
-            { return is_category_muted(m_music_mute) ? 0.0f : unmuted_volume(audio); };
-            update_all_audio_property(m_active_music, set_volume, get_base_volume, m_master_volume,
-                                      m_master_music_volume);
+            { return is_category_muted(m_master.m_music_mute) ? 0.0f : unmuted_volume(audio); };
+            update_all_audio_property(m_active_music, set_volume, get_base_volume, m_master.m_volume,
+                                      m_master.m_music_volume);
         }
 
         void sound_manager::update_all_volume()
@@ -95,50 +113,33 @@ namespace soundcoe
 
         void sound_manager::update_all_sounds_pitch()
         {
-            auto set_pitch = [](std::unique_ptr<sound_source> &audio, float value)
+            auto set_pitch = [](sound_source &source, float value)
             {
-                if (auto r = audio->set_pitch(value); !r)
+                if (auto r = source.set_pitch(value); !r)
                     logcoe::warning("sound_manager::update_all_sounds_pitch: Failed to set pitch: " +
                                     r.error().message);
             };
             auto get_base_pitch = [](const active_audio &audio) { return audio.m_base_pitch; };
-            update_all_audio_property(m_active_sounds, set_pitch, get_base_pitch, m_master_pitch,
-                                      m_master_sounds_pitch);
+            update_all_audio_property(m_active_sounds, set_pitch, get_base_pitch, m_master.m_pitch,
+                                      m_master.m_sounds_pitch);
         }
 
         void sound_manager::update_all_music_pitch()
         {
-            auto set_pitch = [](std::unique_ptr<sound_source> &audio, float value)
+            auto set_pitch = [](sound_source &source, float value)
             {
-                if (auto r = audio->set_pitch(value); !r)
+                if (auto r = source.set_pitch(value); !r)
                     logcoe::warning("sound_manager::update_all_music_pitch: Failed to set pitch: " + r.error().message);
             };
             auto get_base_pitch = [](const active_audio &audio) { return audio.m_base_pitch; };
-            update_all_audio_property(m_active_music, set_pitch, get_base_pitch, m_master_pitch, m_master_music_pitch);
+            update_all_audio_property(m_active_music, set_pitch, get_base_pitch, m_master.m_pitch,
+                                      m_master.m_music_pitch);
         }
 
         void sound_manager::update_all_pitch()
         {
             update_all_sounds_pitch();
             update_all_music_pitch();
-        }
-
-        std::expected<void, error> sound_manager::set_listener_position_impl(const vec3 &position)
-        {
-            ALfloat pos[3] = {position.x, position.y, position.z};
-            alListenerfv(AL_POSITION, pos);
-            if (auto r = error_handler::check_openal_error("Set Listener Position"); !r) return r;
-            m_listener_position = position;
-            return {};
-        }
-
-        std::expected<void, error> sound_manager::set_listener_velocity_impl(const vec3 &velocity)
-        {
-            ALfloat vel[3] = {velocity.x, velocity.y, velocity.z};
-            alListenerfv(AL_VELOCITY, vel);
-            if (auto r = error_handler::check_openal_error("Set Listener Velocity"); !r) return r;
-            m_listener_velocity = velocity;
-            return {};
         }
 
         std::expected<void, error> sound_manager::set_listener_orientation_impl(const vec3 &forward, const vec3 &up)
@@ -154,11 +155,8 @@ namespace soundcoe
         namespace
         {
             using audio_map = std::unordered_map<std::size_t, active_audio>;
-            using found_audio = std::pair<audio_map::iterator, std::unique_ptr<sound_source> &>;
 
-            // An inactive source also drops its entry from the map.
-            [[nodiscard]] std::expected<found_audio, error> find_active_source(resource_manager &resources,
-                                                                               audio_map &active_audio_,
+            [[nodiscard]] std::expected<audio_map::iterator, error> find_audio(audio_map &active_audio_,
                                                                                std::size_t handle,
                                                                                const std::string &method)
             {
@@ -166,24 +164,7 @@ namespace soundcoe
                 if (it == active_audio_.end())
                     return std::unexpected(error_handler::make_error(
                         error_code::invalid_handle, std::format("sound_manager::{}: Invalid handle", method)));
-
-                auto source_allocation = resources.get_source_allocation(it->second.m_source_index);
-                if (!(source_allocation.has_value()) || !(source_allocation.value().get().m_active))
-                {
-                    active_audio_.erase(it);
-                    return std::unexpected(error_handler::make_error(
-                        error_code::source_inactive,
-                        std::format("sound_manager::{}: Audio source is no longer active", method)));
-                }
-
-                return found_audio(it, source_allocation.value().get().m_source);
-            }
-
-            [[nodiscard]] std::unexpected<error> invalid_operation_type(const std::string &method)
-            {
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    std::format("sound_manager::{}: Internal error - Invalid operation type", method)));
+                return it;
             }
         } // namespace
 
@@ -194,80 +175,17 @@ namespace soundcoe
             float duration,
             const std::string &method)
         {
-            auto found = find_active_source(m_resource_manager, active_audio_, handle, method);
+            auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
 
-            if (duration <= 0.0f)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    std::format("sound_manager::{}: Fade duration must be positive", method)));
-
-            if (target_volume < 0.0f)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    std::format("sound_manager::{}: Fade target volume must be non-negative", method)));
-
-            auto &[it, source] = *found;
-            active_audio &audio = it->second;
-
-            if (!(source->is_playing()))
+            active_audio &audio = (*found)->second;
+            if (!get_source(audio).is_playing())
                 return std::unexpected(error_handler::make_error(
                     error_code::invalid_state,
-                    std::format("sound_manager::{}: Cannot fade_to_volume audio that is not playing.", method)));
+                    std::format("sound_manager::{}: Cannot fade audio that is not playing.", method)));
 
-            audio.m_is_fading = true;
-            audio.m_fade_start_volume = audio.m_base_volume;
-            audio.m_fade_target_volume = target_volume;
-            audio.m_fade_duration = duration;
-            audio.m_fade_elapsed = 0.0f;
+            start_fade(audio, audio.m_base_volume, target_volume, duration);
             return {};
-        }
-
-        std::expected<void, error> sound_manager::fade(std::unordered_map<std::size_t, active_audio> &active_audio_,
-                                                       std::size_t handle,
-                                                       bool fade_in,
-                                                       float duration,
-                                                       const std::string &method)
-        {
-            auto found = find_active_source(m_resource_manager, active_audio_, handle, method);
-            if (!found) return std::unexpected(found.error());
-
-            if (duration <= 0.0f)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument,
-                    std::format("sound_manager::{}: Fade duration must be positive", method)));
-
-            auto &[it, source] = *found;
-            active_audio &audio = it->second;
-
-            if (!fade_in && !(source->is_playing()))
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_state,
-                    std::format("sound_manager::{}: Cannot fade out audio that is not playing.", method)));
-
-            audio.m_is_fading = true;
-            audio.m_fade_start_volume = fade_in ? 0.0f : audio.m_base_volume;
-            audio.m_fade_target_volume = fade_in ? audio.m_base_volume : 0.0f;
-            audio.m_fade_duration = duration;
-            audio.m_fade_elapsed = 0.0f;
-            return {};
-        }
-
-        std::expected<bool, error> sound_manager::check_audio_state(
-            std::unordered_map<std::size_t, active_audio> &active_audio_,
-            std::size_t handle,
-            sound_state state,
-            const std::string &method)
-        {
-            auto found = find_active_source(m_resource_manager, active_audio_, handle, method);
-            if (!found) return std::unexpected(found.error());
-
-            auto &source = found->second;
-            if (state == sound_state::playing) return source->is_playing();
-            if (state == sound_state::paused) return source->is_paused();
-            if (state == sound_state::stopped) return source->is_stopped();
-
-            return invalid_operation_type(method);
         }
 
         std::expected<void, error> sound_manager::set_audio_volume(
@@ -278,16 +196,10 @@ namespace soundcoe
             float category_master,
             bool category_mute)
         {
-            auto found = find_active_source(m_resource_manager, active_audio_, handle, method);
+            auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
 
-            if (volume < 0.0f)
-                return std::unexpected(
-                    error_handler::make_error(error_code::invalid_argument,
-                                              std::format("sound_manager::{}: Volume must be non-negative", method)));
-
-            auto &[it, source] = *found;
-            active_audio &audio = it->second;
+            active_audio &audio = (*found)->second;
 
             // A fade to zero still ends in a stop, so only the base is stored here.
             // That includes fade_in_sound with volume 0.
@@ -297,7 +209,8 @@ namespace soundcoe
                 return {};
             }
 
-            if (auto r = source->set_volume(effective_volume(volume, category_master, category_mute)); !r) return r;
+            if (auto r = get_source(audio).set_volume(effective_volume(volume, category_master, category_mute)); !r)
+                return r;
 
             // The base is stored only after the source write succeeds.
             audio.m_base_volume = volume;
@@ -312,18 +225,13 @@ namespace soundcoe
             float pitch,
             float category_pitch)
         {
-            auto found = find_active_source(m_resource_manager, active_audio_, handle, method);
+            auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
 
-            if (pitch <= 0.0f)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument, std::format("sound_manager::{}: Pitch must be positive", method)));
+            active_audio &audio = (*found)->second;
+            if (auto r = get_source(audio).set_pitch(pitch * m_master.m_pitch * category_pitch); !r) return r;
 
-            auto &[it, source] = *found;
-
-            if (auto r = source->set_pitch(pitch * m_master_pitch * category_pitch); !r) return r;
-
-            it->second.m_base_pitch = pitch;
+            audio.m_base_pitch = pitch;
             return {};
         }
 
@@ -336,18 +244,18 @@ namespace soundcoe
             float y,
             float z)
         {
-            auto found = find_active_source(m_resource_manager, active_audio_, handle, method);
+            auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
 
-            auto &source = found->second;
+            sound_source &source = get_source((*found)->second);
             const vec3 vec = {value, y, z};
 
             switch (type)
             {
                 case property_type::position:
-                    return source->set_position(vec);
+                    return source.set_position(vec);
                 case property_type::velocity:
-                    return source->set_velocity(vec);
+                    return source.set_velocity(vec);
             }
             std::unreachable();
         }
@@ -358,70 +266,64 @@ namespace soundcoe
             sound_state operation,
             const std::string &method)
         {
-            auto found = find_active_source(m_resource_manager, active_audio_, handle, method);
+            auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
 
-            auto &[it, source] = *found;
-            active_audio &audio = it->second;
-            if (operation == sound_state::playing) return source->play();
-            if (operation == sound_state::paused) return source->pause();
-            if (operation == sound_state::stopped)
+            sound_source &source = get_source((*found)->second);
+            switch (operation)
             {
-                auto r = source->stop();
-                if (r)
-                {
-                    m_resource_manager.release_source(*source);
-                    m_resource_manager.release_buffer(audio.m_filename);
-                    active_audio_.erase(it);
-                }
-                return r;
-            }
+                case sound_state::playing:
+                    // It can end after the caller asked for a resume, and play() would start it from the beginning
+                    if (!source.is_paused())
+                        return std::unexpected(error_handler::make_error(
+                            error_code::invalid_state, std::format("sound_manager::{}: Audio is not paused", method)));
+                    return source.play();
+                case sound_state::paused:
+                    return source.pause();
+                case sound_state::stopped:
+                    if (auto r = source.stop(); !r) return r;
 
-            return invalid_operation_type(method);
+                    m_resource_manager.release_source(source);
+                    active_audio_.erase(*found);
+                    return {};
+                case sound_state::initial:
+                    break;
+            }
+            std::unreachable();
         }
 
-        std::expected<void, error> sound_manager::audio_operation_all(
-            std::unordered_map<std::size_t, active_audio> &active_audio_,
-            sound_state operation,
-            const std::string &method)
+        void sound_manager::audio_operation_all(std::unordered_map<std::size_t, active_audio> &active_audio_,
+                                                sound_state operation,
+                                                const std::string &method)
         {
             for (auto it = active_audio_.begin(); it != active_audio_.end();)
             {
-                active_audio &audio = it->second;
-                auto source_allocation = m_resource_manager.get_source_allocation(audio.m_source_index);
-                if (!(source_allocation.has_value()) || !(source_allocation.value().get().m_active))
-                {
-                    logcoe::warning("sound_manager::" + method + ": handle " + std::to_string(it->first) +
-                                    " is no longer active");
-                    it = active_audio_.erase(it);
-                    continue;
-                }
-
-                auto &source = source_allocation.value().get().m_source;
+                sound_source &source = get_source(it->second);
                 std::expected<void, error> r;
-                if (operation == sound_state::playing)
+                switch (operation)
                 {
-                    if (source->is_paused())
-                        r = source->play();
-                    else
-                        logcoe::warning("sound_manager::" + method + ": handle " + std::to_string(it->first) +
-                                        " is not paused");
+                    case sound_state::playing:
+                        if (source.is_paused())
+                            r = source.play();
+                        else
+                            logcoe::warning("sound_manager::" + method + ": handle " + std::to_string(it->first) +
+                                            " is not paused");
+                        break;
+                    case sound_state::paused:
+                        r = source.pause();
+                        break;
+                    case sound_state::stopped:
+                        r = source.stop();
+                        if (r)
+                        {
+                            m_resource_manager.release_source(source);
+                            it = active_audio_.erase(it);
+                            continue;
+                        }
+                        break;
+                    case sound_state::initial:
+                        std::unreachable();
                 }
-                else if (operation == sound_state::paused)
-                    r = source->pause();
-                else if (operation == sound_state::stopped)
-                {
-                    r = source->stop();
-                    if (r)
-                    {
-                        m_resource_manager.release_source(*source);
-                        m_resource_manager.release_buffer(audio.m_filename);
-                        it = active_audio_.erase(it);
-                        continue;
-                    }
-                }
-                else
-                    return invalid_operation_type(method);
 
                 if (!r)
                     logcoe::warning("sound_manager::" + method + ": Failed to operate on handle - " +
@@ -429,41 +331,29 @@ namespace soundcoe
 
                 ++it;
             }
-
-            return {};
         }
 
-        std::expected<std::size_t, error> sound_manager::play(
-            std::unordered_map<std::size_t, active_audio> &active_audio_,
-            const std::string &filename,
-            float volume,
-            float pitch,
-            bool loop,
-            sound_priority priority,
-            std::atomic<std::size_t> &next_handle,
-            const std::string &method,
-            float master_category_volume,
-            float master_category_pitch,
-            bool category_mute,
-            bool is_3d,
-            const vec3 &position,
-            const vec3 &velocity)
+        std::expected<void, error> sound_manager::play(std::unordered_map<std::size_t, active_audio> &active_audio_,
+                                                       std::size_t handle,
+                                                       const std::string &key,
+                                                       float volume,
+                                                       float pitch,
+                                                       bool loop,
+                                                       sound_priority priority,
+                                                       const std::string &method,
+                                                       float master_category_volume,
+                                                       float master_category_pitch,
+                                                       bool category_mute,
+                                                       bool is_3d,
+                                                       const vec3 &position,
+                                                       const vec3 &velocity)
         {
-            auto buffer = m_resource_manager.get_buffer(filename);
+            auto buffer = m_resource_manager.get_buffer(key);
             if (!buffer) return std::unexpected(buffer.error());
-
-            // Drop the entries of freed sources before one is taken again. Must stay after get_buffer, which can evict
-            // a buffer and free its sources.
-            handle_inactive_audio(m_active_sounds);
-            handle_inactive_audio(m_active_music);
 
             std::size_t pool_index;
             auto source = m_resource_manager.acquire_source(pool_index, priority);
-            if (!source)
-            {
-                m_resource_manager.release_buffer(buffer.value());
-                return std::unexpected(source.error());
-            }
+            if (!source) return std::unexpected(source.error());
 
             // The source may have been taken from a playing audio. Its handle must not reach the new one.
             for (auto *audios : {&m_active_sounds, &m_active_music})
@@ -473,50 +363,45 @@ namespace soundcoe
 
                     logcoe::debug(
                         std::format("sound_manager::{}: Dropping replaced audio handle: {}", method, item.first));
-                    m_resource_manager.release_buffer(item.second.m_filename);
                     return true;
                 });
 
             if (auto r = source->get().attach_buffer(buffer->get()); !r)
             {
                 m_resource_manager.release_source(source.value());
-                m_resource_manager.release_buffer(buffer.value());
                 return std::unexpected(r.error());
             }
 
             // m_base_volume below stays unmuted so unmute can restore it.
             float final_volume = effective_volume(volume, master_category_volume, category_mute);
             if (!(source->get().set_volume(final_volume)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set volume for " + filename);
-            if (!(source->get().set_pitch(pitch * m_master_pitch * master_category_pitch)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set pitch for " + filename);
+                logcoe::warning("sound_manager::" + method + ": Failed to set volume for " + key);
+            if (!(source->get().set_pitch(pitch * m_master.m_pitch * master_category_pitch)))
+                logcoe::warning("sound_manager::" + method + ": Failed to set pitch for " + key);
             if (!(source->get().set_looping(loop)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set looping for " + filename);
+                logcoe::warning("sound_manager::" + method + ": Failed to set looping for " + key);
             if (is_3d)
             {
                 if (!(source->get().set_position(position)))
-                    logcoe::warning("sound_manager::" + method + ": Failed to set position for " + filename);
+                    logcoe::warning("sound_manager::" + method + ": Failed to set position for " + key);
                 if (!(source->get().set_velocity(velocity)))
-                    logcoe::warning("sound_manager::" + method + ": Failed to set velocity for " + filename);
+                    logcoe::warning("sound_manager::" + method + ": Failed to set velocity for " + key);
             }
             if (auto r = source->get().play(); !r)
             {
                 m_resource_manager.release_source(source.value());
-                m_resource_manager.release_buffer(buffer.value());
                 return std::unexpected(r.error());
             }
 
             active_audio audio;
             audio.m_source_index = pool_index;
-            audio.m_filename = buffer->get().get_filename();
             audio.m_base_volume = volume;
             audio.m_base_pitch = pitch;
             audio.m_loop = loop;
             audio.m_stream = buffer->get().is_streaming();
 
-            active_audio_[next_handle] = std::move(audio);
-
-            return next_handle++;
+            active_audio_[handle] = std::move(audio);
+            return {};
         }
 
         void sound_manager::handle_streaming_audio()
@@ -526,7 +411,7 @@ namespace soundcoe
 
         void sound_manager::handle_fade_effects(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                                 float category_multiplier,
-                                                float delta_time,
+                                                fade_clock::time_point now,
                                                 bool category_mute)
         {
             for (auto it = active_audio_.begin(); it != active_audio_.end();)
@@ -538,23 +423,14 @@ namespace soundcoe
                     continue;
                 }
 
-                audio.m_fade_elapsed += delta_time;
-                bool finished = audio.m_fade_elapsed >= audio.m_fade_duration;
-                float current_volume = fade_volume(audio);
+                bool finished = fade_elapsed(audio, now) >= audio.m_fade_duration;
+                float current_volume = fade_volume(audio, now);
 
                 // Only the output is zeroed. The fade keeps running so it ends on time.
                 float final_volume = effective_volume(current_volume, category_multiplier, category_mute);
 
-                auto source_allocation = m_resource_manager.get_source_allocation(audio.m_source_index);
-                if (!(source_allocation.has_value()) || !(source_allocation.value().get().m_active))
-                {
-                    logcoe::warning("sound_manager::handle_fade_effects: handle " + std::to_string(it->first) +
-                                    " is no longer active");
-                    it = active_audio_.erase(it);
-                    continue;
-                }
-                auto &source = source_allocation.value().get().m_source;
-                if (!(source->set_volume(final_volume)))
+                sound_source &source = get_source(audio);
+                if (!(source.set_volume(final_volume)))
                     logcoe::warning("sound_manager::handle_fade_effects: Failed to update the volume of handle " +
                                     std::to_string(it->first));
 
@@ -562,11 +438,8 @@ namespace soundcoe
                 {
                     if (current_volume == 0.0f)
                     {
-                        if (source->stop())
-                        {
-                            m_resource_manager.release_source(*source);
-                            m_resource_manager.release_buffer(audio.m_filename);
-                        }
+                        if (source.stop())
+                            m_resource_manager.release_source(source);
                         else
                             logcoe::warning("sound_manager::handle_fade_effects: Failed to stop handle " +
                                             std::to_string(it->first) + " when finished to fade out");
@@ -583,12 +456,17 @@ namespace soundcoe
             }
         }
 
+        bool sound_manager::has_playing_or_fading(const std::unordered_map<std::size_t, active_audio> &active_audio_)
+        {
+            return std::ranges::any_of(active_audio_, [this](const auto &item)
+            { return item.second.m_is_fading || get_source(item.second).is_playing(); });
+        }
+
         void sound_manager::handle_inactive_audio(std::unordered_map<std::size_t, active_audio> &active_audio_)
         {
             std::erase_if(active_audio_, [this](const auto &item)
             {
-                auto source_allocation = m_resource_manager.get_source_allocation(item.second.m_source_index);
-                if (source_allocation.has_value() && source_allocation.value().get().m_active) return false;
+                if (m_resource_manager.get_source_allocation(item.second.m_source_index)->get().m_active) return false;
 
                 logcoe::debug("sound_manager::handle_inactive_audio: Cleaning up inactive audio handle: " +
                               std::to_string(item.first));
@@ -596,500 +474,263 @@ namespace soundcoe
             });
         }
 
-        sound_manager::sound_manager()
-            : m_resource_manager(), m_next_sound_handle(1), m_next_music_handle(1), m_active_sounds(), m_active_music(),
-              m_last_update(), m_listener_position(), m_listener_velocity(), m_listener_forward(), m_listener_up()
-        {
-        }
+        sound_manager::sound_manager() { }
 
         sound_manager::~sound_manager()
         {
             shutdown();
         }
 
-        std::expected<void, error> sound_manager::initialize(const std::string &audio_root_directory,
-                                                             std::size_t max_sources,
-                                                             std::size_t max_cache_size_mb,
-                                                             const std::string &sound_subdir,
-                                                             const std::string &music_subdir,
-                                                             LogLevel level)
+        std::expected<void, error> sound_manager::initialize(std::size_t max_sources)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (m_initialized)
-                return std::unexpected(error_handler::make_error(
-                    error_code::already_initialized,
-                    "sound_manager::initialize: Need to shutdown sound_manager before initialize it again"));
-
-            logcoe::initialize(level, "soundcoe");
-
-            auto fail = [](const error &e)
-            {
-                logcoe::shutdown();
-                return std::unexpected(e);
-            };
-
-            if (audio_root_directory.empty())
-                return fail(error_handler::make_error(
-                    error_code::invalid_argument, "sound_manager::initialize: Audio root directory cannot be empty"));
-
-            std::error_code ec;
-            if (!std::filesystem::exists(audio_root_directory, ec) ||
-                !std::filesystem::is_directory(audio_root_directory, ec))
-                return fail(error_handler::make_error(
-                    error_code::directory_not_found,
-                    "sound_manager::initialize: Audio root directory does not exist or is not a directory: " +
-                        audio_root_directory));
-
-            if (auto r = m_resource_manager.initialize(audio_root_directory, max_sources, max_cache_size_mb); !r)
-                return fail(r.error());
-
-            m_sound_subdir = sound_subdir + "/";
-            m_music_subdir = music_subdir + "/";
+            if (auto r = m_resource_manager.initialize(max_sources); !r) return r;
 
             alListenerf(AL_GAIN, 1.0f);
-
-            std::filesystem::path root_directory(audio_root_directory);
-            std::filesystem::path general_audio_directory(root_directory / "general");
-            if (std::filesystem::exists(general_audio_directory, ec) &&
-                std::filesystem::is_directory(general_audio_directory, ec))
-            {
-                if (auto r = m_resource_manager.preload_directory("general"); !r)
-                {
-                    m_resource_manager.shutdown();
-                    return fail(r.error());
-                }
-            }
-            else
-                logcoe::warning("sound_manager::initialize: There is no general audio subdirectory");
-
-            m_initialized = true;
-            logcoe::info("sound_manager::initialize: sound_manager initialized successfully");
             return {};
         }
 
         void sound_manager::shutdown()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            logcoe::info("sound_manager::shutdown() called");
-
-            m_next_sound_handle = 1;
-            m_next_music_handle = 1;
-
             m_active_sounds.clear();
             m_active_music.clear();
 
-            m_master_volume = 1.0f;
-            m_master_sounds_volume = 1.0f;
-            m_master_music_volume = 1.0f;
-            m_master_pitch = 1.0f;
-            m_master_sounds_pitch = 1.0f;
-            m_master_music_pitch = 1.0f;
-
-            m_mute = false;
-            m_sounds_mute = false;
-            m_music_mute = false;
-
-            m_listener_position = vec3::zero();
-            m_listener_velocity = vec3::zero();
+            m_master = {};
             m_listener_forward = vec3::zero();
             m_listener_up = vec3::zero();
 
-            m_last_update = std::chrono::steady_clock::time_point();
-            m_first_update = true;
-
             m_resource_manager.shutdown();
-            logcoe::info("sound_manager::shutdown() completed");
-            logcoe::shutdown();
-            m_initialized = false;
         }
 
-        bool sound_manager::is_initialized() const
+        std::expected<void, error> sound_manager::upload_file(const std::string &key, const audio_data &audio_data_)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            if (auto r = m_resource_manager.upload_buffer(key, audio_data_); !r) return r;
 
-            return m_initialized;
+            logcoe::info("sound_manager::upload_file: Loaded \"" + key + "\"");
+            return {};
         }
 
-        std::expected<void, error> sound_manager::preload_scene(const std::string &scene_name)
+        void sound_manager::unload_file(const std::string &key)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_resource_manager.preload_directory(scene_name);
-        }
-
-        std::expected<void, error> sound_manager::unload_scene(const std::string &scene_name)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_resource_manager.unload_directory(scene_name);
-        }
-
-        bool sound_manager::is_scene_loaded(const std::string &scene_name) const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_resource_manager.is_directory_loaded(scene_name);
-        }
-
-        void sound_manager::update()
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            auto now = std::chrono::steady_clock::now();
-            if (m_first_update)
-            {
-                m_last_update = now;
-                m_first_update = false;
-                return;
-            }
-
-            float delta_time = std::chrono::duration<float>(now - m_last_update).count();
-
-            handle_streaming_audio();
-            handle_fade_effects(m_active_sounds, m_master_sounds_volume, delta_time, m_sounds_mute);
-            handle_fade_effects(m_active_music, m_master_music_volume, delta_time, m_music_mute);
+            m_resource_manager.unload_buffer(key);
             handle_inactive_audio(m_active_sounds);
             handle_inactive_audio(m_active_music);
-
-            m_last_update = now;
         }
 
-        std::expected<sound_handle, error> sound_manager::play_sound(
-            const std::string &filename, float volume, float pitch, bool loop, sound_priority priority)
+        bool sound_manager::update()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            auto now = fade_clock::now();
 
-            return play(m_active_sounds, m_sound_subdir + filename, volume, pitch, loop, priority, m_next_sound_handle,
-                        "play_sound", m_master_sounds_volume, m_master_sounds_pitch, m_sounds_mute);
+            handle_streaming_audio();
+            handle_fade_effects(m_active_sounds, m_master.m_sounds_volume, now, m_master.m_sounds_mute);
+            handle_fade_effects(m_active_music, m_master.m_music_volume, now, m_master.m_music_mute);
+
+            return has_playing_or_fading(m_active_sounds) || has_playing_or_fading(m_active_music);
         }
 
-        std::expected<sound_handle, error> sound_manager::play_sound3d(const std::string &filename,
-                                                                       const vec3 &position,
-                                                                       const vec3 &velocity,
-                                                                       float volume,
-                                                                       float pitch,
-                                                                       bool loop,
-                                                                       sound_priority priority)
+        playback_snapshot sound_manager::snapshot()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            auto read_states = [this](const std::unordered_map<std::size_t, active_audio> &active_audio_)
+            {
+                std::unordered_map<std::size_t, sound_state> states;
+                for (const auto &[handle, audio] : active_audio_)
+                    states.emplace(handle, get_source(audio).get_state());
+                return states;
+            };
+            return {read_states(m_active_sounds), read_states(m_active_music)};
+        }
 
-            return play(m_active_sounds, m_sound_subdir + filename, volume, pitch, loop, priority, m_next_sound_handle,
-                        "play_sound3d", m_master_sounds_volume, m_master_sounds_pitch, m_sounds_mute, true, position,
+        std::expected<void, error> sound_manager::play_sound(
+            sound_handle handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
+        {
+            return play(m_active_sounds, handle, key, volume, pitch, loop, priority, "play_sound",
+                        m_master.m_sounds_volume, m_master.m_sounds_pitch, m_master.m_sounds_mute);
+        }
+
+        std::expected<void, error> sound_manager::play_sound3d(sound_handle handle,
+                                                               const std::string &key,
+                                                               const vec3 &position,
+                                                               const vec3 &velocity,
+                                                               float volume,
+                                                               float pitch,
+                                                               bool loop,
+                                                               sound_priority priority)
+        {
+            return play(m_active_sounds, handle, key, volume, pitch, loop, priority, "play_sound3d",
+                        m_master.m_sounds_volume, m_master.m_sounds_pitch, m_master.m_sounds_mute, true, position,
                         velocity);
         }
 
-        std::expected<music_handle, error> sound_manager::play_music(
-            const std::string &filename, float volume, float pitch, bool loop, sound_priority priority)
+        std::expected<void, error> sound_manager::play_music(
+            music_handle handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return play(m_active_music, m_music_subdir + filename, volume, pitch, loop, priority, m_next_music_handle,
-                        "play_music", m_master_music_volume, m_master_music_pitch, m_music_mute);
+            return play(m_active_music, handle, key, volume, pitch, loop, priority, "play_music",
+                        m_master.m_music_volume, m_master.m_music_pitch, m_master.m_music_mute);
         }
 
         std::expected<void, error> sound_manager::pause_sound(sound_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_sounds, handle, sound_state::paused, "pause_sound");
         }
 
         std::expected<void, error> sound_manager::pause_music(music_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_music, handle, sound_state::paused, "pause_music");
         }
 
-        std::expected<void, error> sound_manager::pause_all_sounds()
+        void sound_manager::pause_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return audio_operation_all(m_active_sounds, sound_state::paused, "pause_all_sounds");
+            audio_operation_all(m_active_sounds, sound_state::paused, "pause_all_sounds");
         }
 
-        std::expected<void, error> sound_manager::pause_all_music()
+        void sound_manager::pause_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return audio_operation_all(m_active_music, sound_state::paused, "pause_all_music");
+            audio_operation_all(m_active_music, sound_state::paused, "pause_all_music");
         }
 
-        std::expected<void, error> sound_manager::pause_all()
+        void sound_manager::pause_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (auto r = audio_operation_all(m_active_sounds, sound_state::paused, "pause_all"); !r) return r;
-
-            return audio_operation_all(m_active_music, sound_state::paused, "pause_all");
+            audio_operation_all(m_active_sounds, sound_state::paused, "pause_all");
+            audio_operation_all(m_active_music, sound_state::paused, "pause_all");
         }
 
         std::expected<void, error> sound_manager::resume_sound(sound_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            auto r = check_audio_state(m_active_sounds, handle, sound_state::paused, "resume_sound");
-            if (!r) return std::unexpected(r.error());
-            if (!*r)
-                return std::unexpected(error_handler::make_error(error_code::invalid_state,
-                                                                 "sound_manager::resume_sound: Sound is not paused"));
-
             return audio_operation(m_active_sounds, handle, sound_state::playing, "resume_sound");
         }
 
         std::expected<void, error> sound_manager::resume_music(music_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            auto r = check_audio_state(m_active_music, handle, sound_state::paused, "resume_music");
-            if (!r) return std::unexpected(r.error());
-            if (!*r)
-                return std::unexpected(error_handler::make_error(error_code::invalid_state,
-                                                                 "sound_manager::resume_music: Music is not paused"));
-
             return audio_operation(m_active_music, handle, sound_state::playing, "resume_music");
         }
 
-        std::expected<void, error> sound_manager::resume_all_sounds()
+        void sound_manager::resume_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return audio_operation_all(m_active_sounds, sound_state::playing, "resume_all_sounds");
+            audio_operation_all(m_active_sounds, sound_state::playing, "resume_all_sounds");
         }
 
-        std::expected<void, error> sound_manager::resume_all_music()
+        void sound_manager::resume_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return audio_operation_all(m_active_music, sound_state::playing, "resume_all_music");
+            audio_operation_all(m_active_music, sound_state::playing, "resume_all_music");
         }
 
-        std::expected<void, error> sound_manager::resume_all()
+        void sound_manager::resume_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (auto r = audio_operation_all(m_active_sounds, sound_state::playing, "resume_all"); !r) return r;
-
-            return audio_operation_all(m_active_music, sound_state::playing, "resume_all");
+            audio_operation_all(m_active_sounds, sound_state::playing, "resume_all");
+            audio_operation_all(m_active_music, sound_state::playing, "resume_all");
         }
 
         std::expected<void, error> sound_manager::stop_sound(sound_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_sounds, handle, sound_state::stopped, "stop_sound");
         }
 
         std::expected<void, error> sound_manager::stop_music(music_handle handle)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return audio_operation(m_active_music, handle, sound_state::stopped, "stop_music");
         }
 
-        std::expected<void, error> sound_manager::stop_all_sounds()
+        void sound_manager::stop_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return audio_operation_all(m_active_sounds, sound_state::stopped, "stop_all_sounds");
+            audio_operation_all(m_active_sounds, sound_state::stopped, "stop_all_sounds");
         }
 
-        std::expected<void, error> sound_manager::stop_all_music()
+        void sound_manager::stop_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return audio_operation_all(m_active_music, sound_state::stopped, "stop_all_music");
+            audio_operation_all(m_active_music, sound_state::stopped, "stop_all_music");
         }
 
-        std::expected<void, error> sound_manager::stop_all()
+        void sound_manager::stop_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (auto r = audio_operation_all(m_active_sounds, sound_state::stopped, "stop_all"); !r) return r;
-
-            return audio_operation_all(m_active_music, sound_state::stopped, "stop_all");
+            audio_operation_all(m_active_sounds, sound_state::stopped, "stop_all");
+            audio_operation_all(m_active_music, sound_state::stopped, "stop_all");
         }
 
         std::expected<void, error> sound_manager::set_sound_volume(sound_handle handle, float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_audio_volume(m_active_sounds, handle, "set_sound_volume", volume, m_master_sounds_volume,
-                                    m_sounds_mute);
+            return set_audio_volume(m_active_sounds, handle, "set_sound_volume", volume, m_master.m_sounds_volume,
+                                    m_master.m_sounds_mute);
         }
 
         std::expected<void, error> sound_manager::set_music_volume(music_handle handle, float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_audio_volume(m_active_music, handle, "set_music_volume", volume, m_master_music_volume,
-                                    m_music_mute);
+            return set_audio_volume(m_active_music, handle, "set_music_volume", volume, m_master.m_music_volume,
+                                    m_master.m_music_mute);
         }
 
         std::expected<void, error> sound_manager::set_sound_pitch(sound_handle handle, float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_audio_pitch(m_active_sounds, handle, "set_sound_pitch", pitch, m_master_sounds_pitch);
+            return set_audio_pitch(m_active_sounds, handle, "set_sound_pitch", pitch, m_master.m_sounds_pitch);
         }
 
         std::expected<void, error> sound_manager::set_music_pitch(music_handle handle, float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_audio_pitch(m_active_music, handle, "set_music_pitch", pitch, m_master_music_pitch);
+            return set_audio_pitch(m_active_music, handle, "set_music_pitch", pitch, m_master.m_music_pitch);
         }
 
         std::expected<void, error> sound_manager::set_sound_position(sound_handle handle, const vec3 &position)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_property(m_active_sounds, handle, property_type::position, "set_sound_position",
                                       position.x, position.y, position.z);
         }
 
         std::expected<void, error> sound_manager::set_sound_velocity(sound_handle handle, const vec3 &velocity)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_audio_property(m_active_sounds, handle, property_type::velocity, "set_sound_velocity",
                                       velocity.x, velocity.y, velocity.z);
         }
 
-        std::expected<bool, error> sound_manager::is_sound_playing(sound_handle handle)
+        std::expected<void, error> sound_manager::fade_in_sound(sound_handle handle,
+                                                                const std::string &key,
+                                                                float duration,
+                                                                float volume,
+                                                                float pitch,
+                                                                bool loop,
+                                                                sound_priority priority)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            if (auto r = play(m_active_sounds, handle, key, 0.0f, pitch, loop, priority, "fade_in_sound",
+                              m_master.m_sounds_volume, m_master.m_sounds_pitch, m_master.m_sounds_mute);
+                !r)
+                return r;
 
-            return check_audio_state(m_active_sounds, handle, sound_state::playing, "is_sound_playing");
+            active_audio &audio = m_active_sounds.at(handle);
+            audio.m_base_volume = volume;
+            start_fade(audio, 0.0f, volume, duration);
+            return {};
         }
 
-        std::expected<bool, error> sound_manager::is_music_playing(music_handle handle)
+        std::expected<void, error> sound_manager::fade_in_music(music_handle handle,
+                                                                const std::string &key,
+                                                                float duration,
+                                                                float volume,
+                                                                float pitch,
+                                                                bool loop,
+                                                                sound_priority priority)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
+            if (auto r = play(m_active_music, handle, key, 0.0f, pitch, loop, priority, "fade_in_music",
+                              m_master.m_music_volume, m_master.m_music_pitch, m_master.m_music_mute);
+                !r)
+                return r;
 
-            return check_audio_state(m_active_music, handle, sound_state::playing, "is_music_playing");
-        }
-
-        std::expected<bool, error> sound_manager::is_sound_paused(sound_handle handle)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return check_audio_state(m_active_sounds, handle, sound_state::paused, "is_sound_paused");
-        }
-
-        std::expected<bool, error> sound_manager::is_music_paused(music_handle handle)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return check_audio_state(m_active_music, handle, sound_state::paused, "is_music_paused");
-        }
-
-        std::expected<bool, error> sound_manager::is_sound_stopped(sound_handle handle)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return check_audio_state(m_active_sounds, handle, sound_state::stopped, "is_sound_stopped");
-        }
-
-        std::expected<bool, error> sound_manager::is_music_stopped(music_handle handle)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return check_audio_state(m_active_music, handle, sound_state::stopped, "is_music_stopped");
-        }
-
-        std::size_t sound_manager::get_active_sounds_count() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            return m_active_sounds.size();
-        }
-
-        std::size_t sound_manager::get_active_music_count() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            return m_active_music.size();
-        }
-
-        std::expected<sound_handle, error> sound_manager::fade_in_sound(
-            const std::string &filename, float duration, float volume, float pitch, bool loop, sound_priority priority)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (duration <= 0.0f)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument, "sound_manager::fade_in_sound: Fade duration must be positive"));
-
-            auto handle =
-                play(m_active_sounds, m_sound_subdir + filename, 0.0f, pitch, loop, priority, m_next_sound_handle,
-                     "fade_in_sound", m_master_sounds_volume, m_master_sounds_pitch, m_sounds_mute);
-
-            if (!handle) return std::unexpected(handle.error());
-
-            active_audio &sound = m_active_sounds[*handle];
-            sound.m_base_volume = volume;
-
-            if (auto r = fade(m_active_sounds, *handle, true, duration, "fade_in_sound"); !r)
-            {
-                if (auto rollback = audio_operation(m_active_sounds, *handle, sound_state::stopped, "fade_in_sound");
-                    !rollback)
-                    logcoe::warning("sound_manager::fade_in_sound: Failed to stop the sound after the fade failed: " +
-                                    rollback.error().message);
-                return std::unexpected(r.error());
-            }
-
-            return *handle;
-        }
-
-        std::expected<music_handle, error> sound_manager::fade_in_music(
-            const std::string &filename, float duration, float volume, float pitch, bool loop, sound_priority priority)
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (duration <= 0.0f)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument, "sound_manager::fade_in_music: Fade duration must be positive"));
-
-            auto handle =
-                play(m_active_music, m_music_subdir + filename, 0.0f, pitch, loop, priority, m_next_music_handle,
-                     "fade_in_music", m_master_music_volume, m_master_music_pitch, m_music_mute);
-            if (!handle) return std::unexpected(handle.error());
-
-            active_audio &music = m_active_music[*handle];
-            music.m_base_volume = volume;
-
-            if (auto r = fade(m_active_music, *handle, true, duration, "fade_in_music"); !r)
-            {
-                if (auto rollback = audio_operation(m_active_music, *handle, sound_state::stopped, "fade_in_music");
-                    !rollback)
-                    logcoe::warning("sound_manager::fade_in_music: Failed to stop the music after the fade failed: " +
-                                    rollback.error().message);
-                return std::unexpected(r.error());
-            }
-
-            return *handle;
+            active_audio &audio = m_active_music.at(handle);
+            audio.m_base_volume = volume;
+            start_fade(audio, 0.0f, volume, duration);
+            return {};
         }
 
         std::expected<void, error> sound_manager::fade_out_sound(sound_handle handle, float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return fade(m_active_sounds, handle, false, duration, "fade_out_sound");
+            return fade_to_volume(m_active_sounds, handle, 0.0f, duration, "fade_out_sound");
         }
 
         std::expected<void, error> sound_manager::fade_out_music(music_handle handle, float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return fade(m_active_music, handle, false, duration, "fade_out_music");
+            return fade_to_volume(m_active_music, handle, 0.0f, duration, "fade_out_music");
         }
 
         std::expected<void, error> sound_manager::fade_to_volume_sound(sound_handle handle,
                                                                        float target_volume,
                                                                        float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return fade_to_volume(m_active_sounds, handle, target_volume, duration, "fade_to_volume_sound");
         }
 
@@ -1097,169 +738,87 @@ namespace soundcoe
                                                                        float target_volume,
                                                                        float duration)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return fade_to_volume(m_active_music, handle, target_volume, duration, "fade_to_volume_music");
+        }
+
+        void sound_manager::set_master(const master_values &master)
+        {
+            m_master = master;
+            update_all_volume();
+            update_all_pitch();
         }
 
         void sound_manager::set_master_volume(float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_master_volume = volume;
+            m_master.m_volume = volume;
             update_all_volume();
         }
 
         void sound_manager::set_master_sounds_volume(float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_master_sounds_volume = volume;
+            m_master.m_sounds_volume = volume;
             update_all_sounds_volume();
         }
 
         void sound_manager::set_master_music_volume(float volume)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_master_music_volume = volume;
+            m_master.m_music_volume = volume;
             update_all_music_volume();
         }
 
         void sound_manager::set_master_pitch(float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_master_pitch = pitch;
+            m_master.m_pitch = pitch;
             update_all_pitch();
         }
 
         void sound_manager::set_master_sounds_pitch(float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_master_sounds_pitch = pitch;
+            m_master.m_sounds_pitch = pitch;
             update_all_sounds_pitch();
         }
 
         void sound_manager::set_master_music_pitch(float pitch)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_master_music_pitch = pitch;
+            m_master.m_music_pitch = pitch;
             update_all_music_pitch();
-        }
-
-        float sound_manager::get_master_volume() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_master_volume;
-        }
-
-        float sound_manager::get_master_sounds_volume() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_master_sounds_volume;
-        }
-
-        float sound_manager::get_master_music_volume() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_master_music_volume;
-        }
-
-        float sound_manager::get_master_pitch() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_master_pitch;
-        }
-
-        float sound_manager::get_master_sounds_pitch() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_master_sounds_pitch;
-        }
-
-        float sound_manager::get_master_music_pitch() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_master_music_pitch;
         }
 
         void sound_manager::mute_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_sounds_mute = true;
+            m_master.m_sounds_mute = true;
             update_all_sounds_volume();
         }
 
         void sound_manager::mute_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_music_mute = true;
+            m_master.m_music_mute = true;
             update_all_music_volume();
         }
 
         void sound_manager::mute_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_mute = true;
+            m_master.m_mute = true;
             update_all_volume();
         }
 
         void sound_manager::unmute_all_sounds()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_sounds_mute = false;
+            m_master.m_sounds_mute = false;
             update_all_sounds_volume();
         }
 
         void sound_manager::unmute_all_music()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_music_mute = false;
+            m_master.m_music_mute = false;
             update_all_music_volume();
         }
 
         void sound_manager::unmute_all()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            m_mute = m_sounds_mute = m_music_mute = false;
+            m_master.m_mute = m_master.m_sounds_mute = m_master.m_music_mute = false;
 
             update_all_volume();
-        }
-
-        bool sound_manager::is_muted() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_mute;
-        }
-
-        bool sound_manager::is_sounds_muted() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_sounds_mute;
-        }
-
-        bool sound_manager::is_music_muted() const
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_music_mute;
         }
 
         std::expected<void, error> sound_manager::update_listener(const vec3 &position,
@@ -1267,73 +826,34 @@ namespace soundcoe
                                                                   const vec3 &forward,
                                                                   const vec3 &up)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (auto r = set_listener_position_impl(position); !r) return r;
-            if (auto r = set_listener_velocity_impl(velocity); !r) return r;
+            if (auto r = set_listener_position(position); !r) return r;
+            if (auto r = set_listener_velocity(velocity); !r) return r;
 
             return set_listener_orientation_impl(forward, up);
         }
 
         std::expected<void, error> sound_manager::set_listener_position(const vec3 &position)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_listener_position_impl(position);
+            ALfloat pos[3] = {position.x, position.y, position.z};
+            alListenerfv(AL_POSITION, pos);
+            return error_handler::check_openal_error("Set Listener Position");
         }
 
         std::expected<void, error> sound_manager::set_listener_velocity(const vec3 &velocity)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return set_listener_velocity_impl(velocity);
+            ALfloat vel[3] = {velocity.x, velocity.y, velocity.z};
+            alListenerfv(AL_VELOCITY, vel);
+            return error_handler::check_openal_error("Set Listener Velocity");
         }
 
         std::expected<void, error> sound_manager::set_listener_forward(const vec3 &forward)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_listener_orientation_impl(forward, m_listener_up);
         }
 
         std::expected<void, error> sound_manager::set_listener_up(const vec3 &up)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             return set_listener_orientation_impl(m_listener_forward, up);
-        }
-
-        vec3 sound_manager::get_listener_position()
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_listener_position;
-        }
-
-        vec3 sound_manager::get_listener_velocity()
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_listener_velocity;
-        }
-
-        vec3 sound_manager::get_listener_forward()
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_listener_forward;
-        }
-
-        vec3 sound_manager::get_listener_up()
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
-            return m_listener_up;
-        }
-
-        bool sound_manager::is_handle_valid(std::size_t handle)
-        {
-            return handle != INVALID_SOUND_HANDLE;
         }
     } // namespace internal
 } // namespace soundcoe

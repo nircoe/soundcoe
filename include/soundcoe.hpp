@@ -11,12 +11,13 @@ namespace soundcoe
 {
     namespace internal
     {
-        class sound_manager;
+        class audio_frontend;
 
-        sound_manager &get_sound_manager_instance();
+        audio_frontend &get_audio_frontend_instance();
     } // namespace internal
 } // namespace soundcoe
 
+// Only initialize() returns OpenAL errors. In every other call they are logged.
 namespace soundcoe
 {
     // Settings for initialize(), bundled in one struct.
@@ -38,7 +39,7 @@ namespace soundcoe
      * tracks can play at once. max_cache_size_mb is the size limit in MB for the cache of loaded audio, UNLIMITED_CACHE
      * removes the limit.
      * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
-     * OpenAL error.
+     * resource_exhausted (the audio thread can't start), OpenAL error.
      */
     [[nodiscard]] std::expected<void, error> initialize(const std::string &audio_root_directory,
                                                         std::size_t max_sources = 64,
@@ -52,13 +53,14 @@ namespace soundcoe
      * audio_root_directory, for audio that stays loaded until shutdown(). Call this before anything else, and call
      * shutdown() before initializing again.
      * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
-     * OpenAL error.
+     * resource_exhausted (the audio thread can't start), OpenAL error.
      */
     [[nodiscard]] std::expected<void, error> initialize(const init_config &config);
 
     /**
-     * Stops all audio, unloads all loaded audio files and closes the audio device. Call initialize() to use soundcoe
-     * again.
+     * Stops all audio, unloads all loaded audio files and closes the audio device. Master volume, master pitch, mute
+     * and the listener go back to their defaults. Call initialize() to use soundcoe again. Does nothing when soundcoe
+     * is not initialized. When soundcoe is linked into a DLL, call it before the program exits, or the exit can hang.
      */
     void shutdown();
 
@@ -68,30 +70,36 @@ namespace soundcoe
     /**
      * Loads a scene's audio into memory, so its files can be played. scene_name is the scene's folder under the audio
      * root. Every audio file in it is loaded, subfolders included. A file that fails to load is logged and skipped. It
-     * doesn't fail the call.
+     * doesn't fail the call. A folder with no audio files counts as loaded. Loading a loaded scene again does nothing.
+     * If unload_scene() is called for the scene during the load, the load stops early and succeeds, and the scene isn't
+     * loaded.
      * Errors: not_initialized, invalid_argument (empty name), directory_not_found, filesystem_error.
      */
-    [[nodiscard]] std::expected<void, error> preload_scene(const std::string &scene_name);
+    [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);
 
-    // Unloads a scene's audio from memory. Errors: not_initialized.
+    /**
+     * Unloads a scene's audio from memory and stops what plays from it. If another thread is still loading the scene,
+     * that load is stopped too, and the scene isn't loaded.
+     * Errors: not_initialized.
+     */
     [[nodiscard]] std::expected<void, error> unload_scene(const std::string &scene_name);
 
     // Checks if a scene is loaded.
     [[nodiscard]] bool is_scene_loaded(const std::string &scene_name);
 
     /**
-     * Call once per frame. Fades only advance when it runs. It also removes the handles of sound effects and music
-     * tracks that something else stopped, like unload_scene(). One that was stopped to make room for a new one loses
-     * its handle right away, without waiting for update().
+     * Call once per frame. Web has no audio thread, so there it advances the fades and finds the sound effects and
+     * music tracks that ended or were cut off. On other platforms it does nothing.
      */
     void update();
 
     /**
      * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene. When max_sources (set in
      * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room, and its
-     * handle becomes invalid at once. If all of them have a higher priority, resource_exhausted is returned.
+     * handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't
+     * play and its own handle becomes invalid shortly after.
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
-     * resource_exhausted, OpenAL error.
+     * resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<sound_handle, error> play_sound(const std::string &filename,
                                                                 float volume = 1.0f,
@@ -102,10 +110,11 @@ namespace soundcoe
     /**
      * Plays a sound effect at a position in the world, from the sound_subdir folder of "general" or a loaded scene. The
      * velocity is used for the doppler effect. When max_sources (set in initialize()) are all in use, the lowest
-     * priority sound effect or music track is stopped to make room, and its handle becomes invalid at once. If all of
-     * them have a higher priority, resource_exhausted is returned.
+     * priority sound effect or music track is stopped to make room, and its handle becomes invalid shortly after. If
+     * all of them have a higher priority, or OpenAL fails, the new one doesn't play and its own handle becomes invalid
+     * shortly after.
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
-     * resource_exhausted, OpenAL error.
+     * resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<sound_handle, error> play_sound3d(const std::string &filename,
                                                                   const vec3 &position,
@@ -118,10 +127,10 @@ namespace soundcoe
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene. Loops by default. When
      * max_sources (set in initialize()) are all in use, the lowest priority sound effect or music track is stopped to
-     * make room, and its handle becomes invalid at once. If all of them have a higher priority, resource_exhausted is
-     * returned.
+     * make room, and its handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails,
+     * the new one doesn't play and its own handle becomes invalid shortly after.
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
-     * resource_exhausted, OpenAL error.
+     * resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<music_handle, error> play_music(const std::string &filename,
                                                                 float volume = 1.0f,
@@ -129,10 +138,10 @@ namespace soundcoe
                                                                 bool loop = true,
                                                                 sound_priority priority = sound_priority::critical);
 
-    // Pauses a sound effect. Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+    // Pauses a sound effect. Errors: invalid_handle.
     [[nodiscard]] std::expected<void, error> pause_sound(sound_handle handle);
 
-    // Pauses a music track. Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+    // Pauses a music track. Errors: invalid_handle.
     [[nodiscard]] std::expected<void, error> pause_music(music_handle handle);
 
     // Pauses all sound effects.
@@ -146,13 +155,13 @@ namespace soundcoe
 
     /**
      * Resumes a paused sound effect.
-     * Errors: invalid_handle, source_inactive (playback was cut off), invalid_state (not paused), OpenAL error.
+     * Errors: invalid_handle, invalid_state (not paused).
      */
     [[nodiscard]] std::expected<void, error> resume_sound(sound_handle handle);
 
     /**
      * Resumes a paused music track.
-     * Errors: invalid_handle, source_inactive (playback was cut off), invalid_state (not paused), OpenAL error.
+     * Errors: invalid_handle, invalid_state (not paused).
      */
     [[nodiscard]] std::expected<void, error> resume_music(music_handle handle);
 
@@ -167,13 +176,13 @@ namespace soundcoe
 
     /**
      * Stops a sound effect. The handle can't be used afterwards.
-     * Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+     * Errors: invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> stop_sound(sound_handle handle);
 
     /**
      * Stops a music track. The handle can't be used afterwards.
-     * Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+     * Errors: invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> stop_music(music_handle handle);
 
@@ -190,8 +199,7 @@ namespace soundcoe
      * Sets a sound effect's own volume. Master volume and mute still apply on top of it. Cancels a running fade in
      * or fade to volume, a fade out keeps running. A fade that ends at 0 (fade out, or a fade in or fade to volume
      * with a target of 0) also keeps running and still stops the sound.
-     * Errors: invalid_argument (negative volume), invalid_handle, source_inactive (playback was cut off), OpenAL
-     * error.
+     * Errors: invalid_argument (negative volume), invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_sound_volume(sound_handle handle, float volume);
 
@@ -199,53 +207,50 @@ namespace soundcoe
      * Sets a music track's own volume. Master volume and mute still apply on top of it. Cancels a running fade in
      * or fade to volume, a fade out keeps running. A fade that ends at 0 (fade out, or a fade in or fade to volume
      * with a target of 0) also keeps running and still stops the sound.
-     * Errors: invalid_argument (negative volume), invalid_handle, source_inactive (playback was cut off), OpenAL
-     * error.
+     * Errors: invalid_argument (negative volume), invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_music_volume(music_handle handle, float volume);
 
     /**
      * Sets a sound effect's own pitch. Master pitch still applies on top of it. Fades don't affect it.
-     * Errors: invalid_argument (pitch not above 0), invalid_handle, source_inactive (playback was cut off), OpenAL
-     * error.
+     * Errors: invalid_argument (pitch not above 0), invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_sound_pitch(sound_handle handle, float pitch);
 
     /**
      * Sets a music track's own pitch. Master pitch still applies on top of it. Fades don't affect it.
-     * Errors: invalid_argument (pitch not above 0), invalid_handle, source_inactive (playback was cut off), OpenAL
-     * error.
+     * Errors: invalid_argument (pitch not above 0), invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_music_pitch(music_handle handle, float pitch);
 
     /**
      * Sets a sound effect's position in the world.
-     * Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+     * Errors: invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_sound_position(sound_handle handle, const vec3 &position);
 
     /**
      * Sets a sound effect's velocity, used for the doppler effect.
-     * Errors: invalid_handle, source_inactive (playback was cut off), OpenAL error.
+     * Errors: invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_sound_velocity(sound_handle handle, const vec3 &velocity);
 
-    // Checks if a sound effect is playing. Errors: invalid_handle, source_inactive (playback was cut off).
+    // Checks if a sound effect is playing. Errors: invalid_handle.
     [[nodiscard]] std::expected<bool, error> is_sound_playing(sound_handle handle);
 
-    // Checks if a music track is playing. Errors: invalid_handle, source_inactive (playback was cut off).
+    // Checks if a music track is playing. Errors: invalid_handle.
     [[nodiscard]] std::expected<bool, error> is_music_playing(music_handle handle);
 
-    // Checks if a sound effect is paused. Errors: invalid_handle, source_inactive (playback was cut off).
+    // Checks if a sound effect is paused. Errors: invalid_handle.
     [[nodiscard]] std::expected<bool, error> is_sound_paused(sound_handle handle);
 
-    // Checks if a music track is paused. Errors: invalid_handle, source_inactive (playback was cut off).
+    // Checks if a music track is paused. Errors: invalid_handle.
     [[nodiscard]] std::expected<bool, error> is_music_paused(music_handle handle);
 
-    // Checks if a sound effect is stopped. Errors: invalid_handle, source_inactive (playback was cut off).
+    // Checks if a sound effect is stopped. Errors: invalid_handle.
     [[nodiscard]] std::expected<bool, error> is_sound_stopped(sound_handle handle);
 
-    // Checks if a music track is stopped. Errors: invalid_handle, source_inactive (playback was cut off).
+    // Checks if a music track is stopped. Errors: invalid_handle.
     [[nodiscard]] std::expected<bool, error> is_music_stopped(music_handle handle);
 
     // Gets the number of sound effects that were started and not stopped yet, finished ones included.
@@ -256,11 +261,12 @@ namespace soundcoe
 
     /**
      * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene and fades it in from silence to
-     * volume over duration seconds. The fade advances in update(). When max_sources (set in initialize()) are all in
-     * use, the lowest priority sound effect or music track is stopped to make room, and its handle becomes invalid at
-     * once. If all of them have a higher priority, resource_exhausted is returned.
+     * volume over duration seconds. On web the fade advances in update(). When max_sources (set in initialize()) are
+     * all in use, the lowest priority sound effect or music track is stopped to make room, and its handle becomes
+     * invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't play and its
+     * own handle becomes invalid shortly after.
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
-     * audio_decode_failure, filesystem_error, resource_exhausted, OpenAL error.
+     * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<sound_handle, error> fade_in_sound(const std::string &filename,
                                                                    float duration,
@@ -271,11 +277,12 @@ namespace soundcoe
 
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene and fades it in from silence to
-     * volume over duration seconds. Loops by default. The fade advances in update(). When max_sources (set in
+     * volume over duration seconds. Loops by default. On web the fade advances in update(). When max_sources (set in
      * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room, and its
-     * handle becomes invalid at once. If all of them have a higher priority, resource_exhausted is returned.
+     * handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't
+     * play and its own handle becomes invalid shortly after.
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
-     * audio_decode_failure, filesystem_error, resource_exhausted, OpenAL error.
+     * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<music_handle, error> fade_in_music(const std::string &filename,
                                                                    float duration,
@@ -285,42 +292,40 @@ namespace soundcoe
                                                                    sound_priority priority = sound_priority::critical);
 
     /**
-     * Fades a sound effect to silence over duration seconds, then stops it. The fade advances in update(), and the
+     * Fades a sound effect to silence over duration seconds, then stops it. On web the fade advances in update(). The
      * handle can't be used once it ends.
-     * Errors: invalid_handle, source_inactive (playback was cut off), invalid_argument (duration <= 0),
-     * invalid_state (paused or stopped).
+     * Errors: invalid_handle, invalid_argument (duration <= 0), invalid_state (paused or stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_out_sound(sound_handle handle, float duration);
 
     /**
-     * Fades a music track to silence over duration seconds, then stops it. The fade advances in update(), and the
+     * Fades a music track to silence over duration seconds, then stops it. On web the fade advances in update(). The
      * handle can't be used once it ends.
-     * Errors: invalid_handle, source_inactive (playback was cut off), invalid_argument (duration <= 0),
-     * invalid_state (paused or stopped).
+     * Errors: invalid_handle, invalid_argument (duration <= 0), invalid_state (paused or stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_out_music(music_handle handle, float duration);
 
     /**
-     * Fades a sound effect from its current volume to target_volume over duration seconds. The fade advances in
-     * update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
-     * Errors: invalid_handle, source_inactive (playback was cut off), invalid_argument (duration <= 0 or
-     * target_volume < 0), invalid_state (paused or stopped).
+     * Fades a sound effect from its current volume to target_volume over duration seconds. On web the fade
+     * advances in update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
+     * Errors: invalid_handle, invalid_argument (duration <= 0 or target_volume < 0), invalid_state (paused or
+     * stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_to_volume_sound(sound_handle handle,
                                                                   float target_volume,
                                                                   float duration);
 
     /**
-     * Fades a music track from its current volume to target_volume over duration seconds. The fade advances in
-     * update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
-     * Errors: invalid_handle, source_inactive (playback was cut off), invalid_argument (duration <= 0 or
-     * target_volume < 0), invalid_state (paused or stopped).
+     * Fades a music track from its current volume to target_volume over duration seconds. On web the fade
+     * advances in update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
+     * Errors: invalid_handle, invalid_argument (duration <= 0 or target_volume < 0), invalid_state (paused or
+     * stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_to_volume_music(music_handle handle,
                                                                   float target_volume,
                                                                   float duration);
 
-    // Sets the master volume multiplier for all audio.
+    // Sets the master volume multiplier for all audio. All master and mute setters also work before initialize().
     void set_master_volume(float volume);
 
     // Sets the master volume multiplier for sound effects.
@@ -385,23 +390,32 @@ namespace soundcoe
 
     /**
      * Sets the listener's position, velocity, forward and up at once. forward and up must be normalized.
-     * Errors: OpenAL error.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
      */
     [[nodiscard]] std::expected<void, error> update_listener(const vec3 &position,
                                                              const vec3 &velocity,
                                                              const vec3 &forward,
                                                              const vec3 &up = vec3::up());
 
-    // Sets the listener's position. Errors: OpenAL error.
+    // Sets the listener's position. Errors: not_initialized, invalid_argument (a value that isn't finite).
     [[nodiscard]] std::expected<void, error> set_listener_position(const vec3 &position);
 
-    // Sets the listener's velocity, used for the doppler effect. Errors: OpenAL error.
+    /**
+     * Sets the listener's velocity, used for the doppler effect.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
+     */
     [[nodiscard]] std::expected<void, error> set_listener_velocity(const vec3 &velocity);
 
-    // Sets the listener's forward direction. forward must be normalized. Errors: OpenAL error.
+    /**
+     * Sets the listener's forward direction. forward must be normalized.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
+     */
     [[nodiscard]] std::expected<void, error> set_listener_forward(const vec3 &forward);
 
-    // Sets the listener's up direction. up must be normalized. Errors: OpenAL error.
+    /**
+     * Sets the listener's up direction. up must be normalized.
+     * Errors: not_initialized, invalid_argument (a value that isn't finite).
+     */
     [[nodiscard]] std::expected<void, error> set_listener_up(const vec3 &up);
 
     // Gets the listener's position.

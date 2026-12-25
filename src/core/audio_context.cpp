@@ -32,8 +32,6 @@ namespace soundcoe
 
         std::expected<void, error> audio_context::initialize(const std::string &device_name)
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
-
             bool device_opened = false, context_created = false;
             if (m_initialized)
             {
@@ -100,7 +98,6 @@ namespace soundcoe
 
         std::expected<void, error> audio_context::shutdown()
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             if (!m_initialized) return {};
 
             logcoe::info("audio_context::shutdown: Shutting down audio_context");
@@ -145,19 +142,16 @@ namespace soundcoe
 
         bool audio_context::is_initialized() const
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             return m_initialized;
         }
 
         ALCdevice *audio_context::get_device() const
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             return m_device;
         }
 
         ALCcontext *audio_context::get_context() const
         {
-            std::lock_guard<std::mutex> lock(m_mutex);
             return m_context;
         }
     } // namespace internal

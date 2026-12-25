@@ -2,10 +2,13 @@ set(sources
     core/audio_context.cpp
     core/error_handler.cpp
     core/fail_point.cpp
+    core/task_thread.cpp
     resources/audio_data.cpp
+    resources/cache_index.cpp
     resources/sound_buffer.cpp
     resources/sound_source.cpp
     resources/resource_manager.cpp
+    playback/audio_frontend.cpp
     playback/sound_manager.cpp
     utils/math.cpp
     soundcoe.cpp

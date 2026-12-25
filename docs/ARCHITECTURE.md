@@ -59,80 +59,129 @@ soundcoe::unmute_all_music();              // Unmute music only
 
 ### Architecture Overview
 
-soundcoe hides OpenAL behind a free-function API:
+soundcoe hides [OpenAL-Soft](https://github.com/kcat/openal-soft) behind a free-function API.
+
+<div align="center"><table><tr><td align="left">
 
 ```
-Game Code → soundcoe API → Internal Systems → OpenAL
+game threads
+    |  soundcoe.hpp
+audio_frontend      any thread: answers the call, keeps handles, volumes, scenes and the cache list
+    |  task_thread  command queue
+sound_manager       audio thread: playback and fades
+resource_manager    audio thread: source pool and buffers
+audio_context       audio thread: device and context
+    |
+OpenAL
 ```
+
+</td></tr></table></div>
 
 ## Core Components
 
 ### Public API Layer
-- **File**: `include/soundcoe.hpp`
-- **Purpose**: Free functions in the `soundcoe` namespace, forwarding to a `sound_manager` singleton
+`include/soundcoe.hpp` has the free functions in the `soundcoe` namespace. \
+They forward to an `audio_frontend` singleton.
 
-### sound_manager (Internal Implementation)
-- **File**: `include/soundcoe/playback/sound_manager.hpp`
-- **Purpose**: Central singleton managing all audio operations
+### audio_frontend
+`include/soundcoe/playback/audio_frontend.hpp` answers every public call from its own tables and posts the OpenAL work
+as commands. \
+It also decodes audio files, on the calling thread.
 
-All state is instance data protected by a mutex. `update()` runs fade handling, then cleans up inactive audio.
-A fade out stops the source when the volume reaches 0.
+### cache_index
+`include/soundcoe/resources/cache_index.hpp` tracks the loaded scenes, the running loads and the cached files, and
+picks what to evict. \
+The scene name is used directly as a subdirectory of the audio root, and `initialize()` loads `general/` if it exists.
+
+### sound_manager
+`include/soundcoe/playback/sound_manager.hpp` runs playback and fades. \
+A fade out stops the source when the volume
+reaches 0.
 
 ### resource_manager
-- **File**: `include/soundcoe/resources/resource_manager.hpp`
-- **Purpose**: Manages OpenAL resources with pooling and caching
-- Source pool: when no source is free, a stopped source is reused. Otherwise the lowest-priority, oldest source is
-  stopped and taken, unless every source outranks the new sound
-- Buffer cache with a size limit
-- Scene directory loading and unloading. The scene name is used directly as a subdirectory of the audio root,
-  and `initialize()` preloads `general/` if it exists
-- Audio decoders in `src/resources/audio_data.cpp`: WAV via dr_wav, MP3 via dr_mp3, OGG via stb_vorbis
+`include/soundcoe/resources/resource_manager.hpp` owns the source pool and the OpenAL buffers. \
+When no source is free, a stopped source is reused. \
+Otherwise the lowest-priority, oldest source is stopped and taken, unless every source outranks the new sound.
+
+### Audio Decoding
+`src/resources/audio_data.cpp` decodes WAV (dr_wav) and MP3 (dr_mp3) from
+[dr_libs](https://github.com/mackron/dr_libs), and OGG (stb_vorbis) from [stb](https://github.com/nothings/stb).
 
 ### Core Layer
+- **task_thread**: Runs posted commands in order, plus a step that repeats while there is work
 - **audio_context**: OpenAL device and context management
 - **error_handler**: Creates and logs `error` values (`make_error`)
 - **error**: `error_code` enum and the `error` struct (code and message), in `core/error.hpp`
-- **fail_point**: Test-only hook that makes chosen OpenAL calls fail. Compiled in when `SOUNDCOE_BUILD_TESTS=ON`
+- **fail_point**: Test-only hook that makes chosen OpenAL calls fail. \
+  Compiled in when `SOUNDCOE_BUILD_TESTS=ON`
 - **Types**: 3D math (vec3) and audio enumerations
 
-## Thread Safety Implementation
+## Threading
 
-### Mutex Strategy
-- sound_manager, resource_manager and audio_context each have one `std::mutex`
-- Every public method locks its class mutex for the whole call
-- Locks nest in one direction: sound_manager, then resource_manager, then audio_context.
-  This includes file decode on a cache miss.
+All OpenAL calls and fades run on one audio thread, which starts in `initialize()` and stops in `shutdown()`. \
+Any thread can call the API.
+
+### How a Call Works
+A call checks its arguments against the frontend's tables, updates them, posts a command and returns. \
+Apart from `initialize()` and `shutdown()`, no call waits for the audio thread. \
+State queries answer from the same tables, so right after `pause_sound()`, `is_sound_paused()` is already true.
+
+`play_*`, `fade_in_*` and `load_scene` decode files that aren't cached on the calling thread before they return.
+
+The audio thread runs commands in the order they were posted. \
+While something is playing or fading, it also runs a step about every 10 ms, which advances the fades and copies the
+real playback states back to the frontend.
+
+Some failures show up only after the call returned. \
+A sound that can't start (OpenAL error, or every source outranks it) is logged and its handle becomes invalid. \
+Other OpenAL errors are only logged. \
+A handle whose source was taken by a new sound becomes invalid too.
+
+`update()` does nothing on native platforms.
+
+### Web
+The web build has no audio thread. \
+Each call runs its own commands, and `update()` advances the fades and finds
+sounds that ended or were cut off, so call it once per frame.
+
+### Locks
+`sound_manager`, `resource_manager` and `audio_context` have no mutex, only the audio thread uses them
+(on web, the thread that calls).
+
+`audio_frontend` has a lifecycle mutex, which makes `initialize()` and `shutdown()` wait for each other,
+and a state mutex for its tables. \
+The state mutex is never held during a decode, a directory scan, a wait or an OpenAL call.
+
+Lock order: lifecycle mutex, `task_thread` run mutex, state mutex, `task_thread` queue mutex.
 
 ## Platform Support & Audio Backends
 
-soundcoe uses a CMake configuration system that automatically selects audio backends for each platform.
-Dependencies come from FetchContent, with backend setup in `cmake/openal_soft.cmake`.
-OpenAL-Soft is linked dynamically (not on Emscripten, see below). dr_libs and stb are embedded.
+soundcoe uses a CMake configuration system that automatically selects audio backends for each platform. \
+Dependencies come from FetchContent, with backend setup in `cmake/openal_soft.cmake`. \
+[OpenAL-Soft](https://github.com/kcat/openal-soft) is linked dynamically (not on Emscripten, see below). \
+[dr_libs](https://github.com/mackron/dr_libs) and [stb](https://github.com/nothings/stb) are embedded.
 
 ### Supported Platforms
 
 #### Windows
-- **Primary Backends**: WASAPI, DirectSound, WinMM
-- **Optional Backends**: PortAudio
-- **Configuration**: User-configurable via `SOUNDCOE_ENABLE_*` CMake options
+WASAPI, DirectSound and WinMM are the primary backends, PortAudio is optional. \
+Choose them with the `SOUNDCOE_ENABLE_*` CMake options.
 
 #### macOS
-- **Backend**: CoreAudio (native to Apple platforms)
-- **Configuration**: Automatic, no user configuration needed
+CoreAudio is selected automatically.
 
 #### Linux/Unix
-- **Primary Backends**: ALSA, PulseAudio, PipeWire
-- **Optional Backends**: OSS, JACK, PortAudio
-- **Configuration**: User-configurable via `SOUNDCOE_ENABLE_*` CMake options
-- **Other UNIX**: FreeBSD and similar systems use OpenAL-Soft backend autodetection
+ALSA, PulseAudio and PipeWire are the primary backends, OSS, JACK and PortAudio are optional. \
+Choose them with the `SOUNDCOE_ENABLE_*` CMake options. \
+FreeBSD and similar systems use [OpenAL-Soft](https://github.com/kcat/openal-soft) backend autodetection.
 
 #### WebAssembly/Emscripten
-- **Backend**: Emscripten's built-in OpenAL (WebAudio). OpenAL-Soft is not fetched, so there is no NULL backend
-- **Configuration**: Automatic detection via `CMAKE_SYSTEM_NAME=Emscripten`
+The web build uses Emscripten's built-in OpenAL (WebAudio), detected from `CMAKE_SYSTEM_NAME=Emscripten`. \
+[OpenAL-Soft](https://github.com/kcat/openal-soft) is not fetched, so there is no NULL backend.
 
 #### Other Backends
-SDL2/SDL3 and WAVE have no `SOUNDCOE_ENABLE_*` options. At the moment they are reachable only with
-`SOUNDCOE_AUTODETECT_BACKENDS=ON`.
+SDL2/SDL3 and WAVE have no `SOUNDCOE_ENABLE_*` options. \
+At the moment they are reachable only with `SOUNDCOE_AUTODETECT_BACKENDS=ON`.
 
 ### Backend Configuration Options
 
@@ -160,8 +209,9 @@ cmake -B build \
   -DSOUNDCOE_ENABLE_PORTAUDIO=OFF
 ```
 
-Options can also be set with `set()` before soundcoe is added. This works the same when soundcoe is pulled in by
-another library such as gamecoe, as long as you set them before adding that library:
+Options can also be set with `set()` before soundcoe is added. \
+This works the same when soundcoe is pulled in by another library such as [gamecoe](https://github.com/nircoe/gamecoe),
+as long as you set them before adding that library:
 ```cmake
 set(SOUNDCOE_ENABLE_PULSEAUDIO OFF)
 FetchContent_MakeAvailable(soundcoe)  # or gamecoe
@@ -173,8 +223,10 @@ FetchContent_MakeAvailable(soundcoe)  # or gamecoe
 cmake -B build -DSOUNDCOE_ONLY_NULL_BACKEND=ON
 ALSOFT_DRIVERS=null ./build/tests/soundcoe_tests
 ```
-`ALSOFT_DRIVERS=null` is needed because OpenAL-Soft skips the null backend by default.
-`SOUNDCOE_AUTODETECT_BACKENDS=ON` lets OpenAL-Soft pick whatever backends it finds.
+`ALSOFT_DRIVERS=null` is needed because [OpenAL-Soft](https://github.com/kcat/openal-soft) skips the null backend
+by default. \
+`SOUNDCOE_AUTODETECT_BACKENDS=ON` lets [OpenAL-Soft](https://github.com/kcat/openal-soft) pick whatever backends
+it finds. \
 The two options cannot both be ON.
 
 **Notes:**
@@ -182,19 +234,29 @@ The two options cannot both be ON.
 
 ## Memory Management
 
-- The singleton is constructed on first use. Call `initialize()` before anything else. Before it, `play_*`,
-  `preload_scene` and `unload_scene` return `not_initialized`. Calls that take a handle (`pause_sound`,
-  `is_sound_playing`, ...) return `invalid_handle`, because no sound is active yet.
+- The singleton is constructed on first use. \
+  Call `initialize()` before anything else. \
+  Before it, `play_*`, `fade_in_*`, `load_scene`, `unload_scene` and the listener setters return `not_initialized`,
+  and calls that take a handle (`pause_sound`, `is_sound_playing`, ...) return `invalid_handle`.
 - Cleanup is explicit through `shutdown()`.
-- The cache owns buffers (`unique_ptr`). A manual reference count tracks sources using each one.
-- Source pools are pre-created, so playback does not create sources. Buffers are still decoded at runtime on a
-  cache miss. Only the source pool is fixed in size, buffer memory is unbounded unless a cache limit is set.
-- Eviction prefers unused buffers (refcount 0), then lower-priority, then least recently accessed. Buffers still in
-  use can be evicted and their sources are detached.
+- Source pools are pre-created, so playback does not create sources. \
+  Files are decoded at runtime on a cache miss.
+- Only the source pool is fixed in size, buffer memory is unbounded unless a cache limit is set.
+- When a new file doesn't fit the cache limit, files that aren't in use are evicted, the one used longest ago first.
+- A file is in use while a handle refers to it, a finished sound included until it is stopped or its source is reused.
+- A file that still doesn't fit evicts nothing. \
+  `play_*` and `fade_in_*` return `resource_exhausted`, `load_scene` logs and skips it.
+- Only `unload_scene` removes a file that is in use. \
+  It stops what plays from it.
+- An `unload_scene` during a `load_scene` of the same scene also ends that load, so none of its files stay cached. \
+  The `load_scene` call still succeeds.
 
 ## Error Handling
 
-Logging goes through logcoe (optional, `SOUNDCOE_USE_LOGCOE`). Messages are prefixed `Class::method`.
-Fallible functions return `std::expected<T, error>`. `error_handler::make_error` is the only place an error is
-created, and it logs once at that point. Propagating an error never logs it again. There are no exceptions in the
-library.
+Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_USE_LOGCOE`, off by default). \
+Messages are prefixed `Class::method`.
+
+Fallible functions return `std::expected<T, error>`. \
+`error_handler::make_error` is the only place an error is created, and it logs once at that point. \
+Propagating an error never logs it again. \
+The library throws no exceptions.
