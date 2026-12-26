@@ -78,44 +78,44 @@ protected:
         return handle;
     }
 
-    [[nodiscard]] std::expected<sound_handle, error> play_sound(const std::string &filename,
-                                                                float volume = 1.0f,
-                                                                float pitch = 1.0f,
-                                                                bool loop = false,
-                                                                sound_priority priority = sound_priority::medium)
+    [[nodiscard]] std::expected<std::size_t, error> play_sound(const std::string &filename,
+                                                               float volume = 1.0f,
+                                                               float pitch = 1.0f,
+                                                               bool loop = false,
+                                                               sound_priority priority = sound_priority::medium)
     {
         return start(filename, [&](std::size_t handle)
         { return m_sound_manager.play_sound(handle, filename, volume, pitch, loop, priority); });
     }
 
-    [[nodiscard]] std::expected<sound_handle, error> play_sound3d(const std::string &filename,
-                                                                  const vec3 &position,
-                                                                  const vec3 &velocity = vec3::zero(),
-                                                                  float volume = 1.0f,
-                                                                  float pitch = 1.0f,
-                                                                  bool loop = false)
+    [[nodiscard]] std::expected<std::size_t, error> play_sound3d(const std::string &filename,
+                                                                 const vec3 &position,
+                                                                 const vec3 &velocity = vec3::zero(),
+                                                                 float volume = 1.0f,
+                                                                 float pitch = 1.0f,
+                                                                 bool loop = false)
     {
         return start(filename, [&](std::size_t handle)
         { return m_sound_manager.play_sound3d(handle, filename, position, velocity, volume, pitch, loop); });
     }
 
-    [[nodiscard]] std::expected<music_handle, error> play_music(const std::string &filename,
-                                                                float volume = 1.0f,
-                                                                float pitch = 1.0f,
-                                                                bool loop = true)
+    [[nodiscard]] std::expected<std::size_t, error> play_music(const std::string &filename,
+                                                               float volume = 1.0f,
+                                                               float pitch = 1.0f,
+                                                               bool loop = true)
     {
         return start(filename, [&](std::size_t handle)
         { return m_sound_manager.play_music(handle, filename, volume, pitch, loop); });
     }
 
-    [[nodiscard]] std::expected<sound_handle, error> fade_in_sound(
+    [[nodiscard]] std::expected<std::size_t, error> fade_in_sound(
         const std::string &filename, float duration, float volume = 1.0f, float pitch = 1.0f, bool loop = false)
     {
         return start(filename, [&](std::size_t handle)
         { return m_sound_manager.fade_in_sound(handle, filename, duration, volume, pitch, loop); });
     }
 
-    [[nodiscard]] std::expected<music_handle, error> fade_in_music(
+    [[nodiscard]] std::expected<std::size_t, error> fade_in_music(
         const std::string &filename, float duration, float volume = 1.0f, float pitch = 1.0f, bool loop = true)
     {
         return start(filename, [&](std::size_t handle)
@@ -123,14 +123,14 @@ protected:
     }
 
     // Nothing when the handle is gone.
-    std::optional<sound_state> sound_state_of(sound_handle handle)
+    std::optional<sound_state> sound_state_of(std::size_t handle)
     {
         auto states = m_sound_manager.snapshot().m_sounds;
         auto it = states.find(handle);
         return it == states.end() ? std::nullopt : std::optional(it->second);
     }
 
-    std::optional<sound_state> music_state_of(music_handle handle)
+    std::optional<sound_state> music_state_of(std::size_t handle)
     {
         auto states = m_sound_manager.snapshot().m_music;
         auto it = states.find(handle);
@@ -1223,8 +1223,8 @@ TEST_F(SoundManagerTests, MultipleSoundsAndMusic)
 {
     initialize_sound_manager();
 
-    std::vector<sound_handle> sound_handles;
-    std::vector<music_handle> music_handles;
+    std::vector<std::size_t> sound_handles;
+    std::vector<std::size_t> music_handles;
 
     for (int i = 0; i < 3; ++i)
     {
@@ -1270,7 +1270,7 @@ TEST_F(SoundManagerTests, PlaybackControlErrors)
 
     // Test 1: an unknown handle
     {
-        auto stop = m_sound_manager.stop_sound(INVALID_SOUND_HANDLE);
+        auto stop = m_sound_manager.stop_sound(0);
         ASSERT_FALSE(stop);
         EXPECT_EQ(stop.error().code, error_code::invalid_handle);
 
@@ -1578,7 +1578,7 @@ TEST_F(SoundManagerTests, PlayFailures)
 
         int failed_runs = count_failed_runs(12, [&](int nth_call)
         {
-            std::expected<sound_handle, error> handle;
+            std::expected<std::size_t, error> handle;
             {
                 fail_point_guard guard(fail_point::al_get_error, nth_call);
                 handle = play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3(0.1f, 0.2f, 0.3f));

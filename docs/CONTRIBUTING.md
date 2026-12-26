@@ -37,7 +37,7 @@ soundcoe/
 - CI runs on pushes and pull requests to main (drafts are skipped). \
   All builds are Release except the coverage job, which is Debug.
 - Linux builds with GCC and Clang, Windows with MSVC and MinGW, macOS with Clang.
-- The Linux GCC job builds with `-DSOUNDCOE_USE_LOGCOE=OFF`, the Linux Clang and coverage jobs with it `ON`.
+- The Linux GCC job builds with `-DSOUNDCOE_LOGGING=OFF`, the Linux Clang and coverage jobs with it `ON`.
 - Linux and Windows run the full suite headlessly with `-DSOUNDCOE_ONLY_NULL_BACKEND=ON` and `ALSOFT_DRIVERS=null`,
   because [OpenAL-Soft](https://github.com/kcat/openal-soft) skips the null backend by default.
 - macOS uses real CoreAudio.

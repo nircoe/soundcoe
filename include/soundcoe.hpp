@@ -431,9 +431,9 @@ namespace soundcoe
     // Gets the listener's up direction.
     [[nodiscard]] vec3 get_listener_up();
 
-    /**
-     * Checks that a handle isn't INVALID_SOUND_HANDLE or INVALID_MUSIC_HANDLE. It doesn't check that the audio is still
-     * playing.
-     */
-    [[nodiscard]] bool is_handle_valid(std::size_t handle);
+    // Checks that a handle isn't INVALID_SOUND_HANDLE. It doesn't check that the sound is still playing.
+    [[nodiscard]] bool is_handle_valid(sound_handle handle);
+
+    // Checks that a handle isn't INVALID_MUSIC_HANDLE. It doesn't check that the music is still playing.
+    [[nodiscard]] bool is_handle_valid(music_handle handle);
 } // namespace soundcoe

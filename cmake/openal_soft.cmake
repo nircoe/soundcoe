@@ -190,11 +190,14 @@ function(soundcoe_fetch_openal_soft)
 
     message(STATUS "[soundcoe] Fetching OpenAL-Soft from source...")
 
+    if(POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)
+    endif()
+
     FetchContent_Declare(
         openal
-        GIT_REPOSITORY https://github.com/kcat/openal-soft.git
-        GIT_TAG 1.24.3
-        GIT_SHALLOW TRUE
+        URL https://github.com/kcat/openal-soft/releases/download/1.24.3/openal-soft-1.24.3.tar.bz2
+        URL_HASH SHA256=cb5e6197a1c0da0edcf2a81024953cc8fa8545c3b9474e48c852af709d587892
     )
     FetchContent_MakeAvailable(openal)
     soundcoe_ignore_external_warnings(OpenAL)

@@ -5,8 +5,8 @@
 - **License:** GNU Library General Public License, Version 2 (June 1991), confirmed from
   upstream's own `COPYING` file header at the pinned tag below, not v2.1.
 - **Version used:** pinned at tag `1.24.3`.
-- **Source:** https://github.com/kcat/openal-soft (use the `1.24.3` tag for the exact
-  corresponding source of the binary you received).
+- **Source:** https://github.com/kcat/openal-soft/releases/download/1.24.3/openal-soft-1.24.3.tar.bz2
+  (the exact corresponding source of the binary you received).
 
 soundcoe links OpenAL-Soft dynamically as a separate, replaceable shared library, satisfying the
 LGPL's linking requirements. The full license text is reproduced in the appendix below.
@@ -31,7 +31,7 @@ If you ship a binary built with soundcoe (e.g. a game built on
 
 1. Ship OpenAL as a separate, replaceable shared library (soundcoe's default dynamic linking).
 2. Include a copy of the LGPL v2 license text (the appendix below satisfies this).
-3. Point users to the pinned tag and URL above for OpenAL-Soft's corresponding source.
+3. Point users to the release file above for OpenAL-Soft's corresponding source.
 
 ## Appendix: OpenAL-Soft License (LGPL v2, full text)
 

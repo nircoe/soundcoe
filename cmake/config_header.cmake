@@ -4,11 +4,7 @@ function(soundcoe_generate_config_header)
 
     file(MAKE_DIRECTORY ${SOUNDCOE_CONFIG_DIR})
 
-    if(SOUNDCOE_BUILD_TESTS)
-        set(SOUNDCOE_FAIL_POINTS 1)
-    else()
-        set(SOUNDCOE_FAIL_POINTS 0)
-    endif()
+    set(SOUNDCOE_FAIL_POINTS ${SOUNDCOE_BUILD_TESTS})
 
     configure_file(
         ${SOUNDCOE_SOURCE_ROOT_DIR}/cmake/soundcoe_config.hpp.in

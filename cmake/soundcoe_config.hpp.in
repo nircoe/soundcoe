@@ -1,10 +1,10 @@
 // Auto-generated soundcoe configuration - DO NOT EDIT
 #pragma once
 
-#define SOUNDCOE_USE_LOGCOE @SOUNDCOE_USE_LOGCOE@
-#define SOUNDCOE_FAIL_POINTS @SOUNDCOE_FAIL_POINTS@
+#cmakedefine01 SOUNDCOE_LOGGING
+#cmakedefine01 SOUNDCOE_FAIL_POINTS
 
-#if !SOUNDCOE_USE_LOGCOE && !defined(LOGCOE_STUBS)
+#if !SOUNDCOE_LOGGING && !defined(LOGCOE_STUBS)
     #define LOGCOE_STUBS
     #include <string>
     namespace logcoe

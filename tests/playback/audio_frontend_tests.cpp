@@ -133,7 +133,7 @@ protected:
         });
     }
 
-    [[nodiscard]] bool wait_until_sound_is_gone(sound_handle handle)
+    [[nodiscard]] bool wait_until_sound_is_gone(std::size_t handle)
     {
         return wait_until([&]() { return !m_frontend.is_sound_playing(handle); });
     }
@@ -153,12 +153,12 @@ protected:
         return true;
     }
 
-    [[nodiscard]] bool stays_playing(sound_handle handle)
+    [[nodiscard]] bool stays_playing(std::size_t handle)
     {
         return stays_true([&]() { return m_frontend.is_sound_playing(handle).value_or(false); });
     }
 
-    [[nodiscard]] bool stays_paused(sound_handle handle)
+    [[nodiscard]] bool stays_paused(std::size_t handle)
     {
         return stays_true([&]() { return m_frontend.is_sound_paused(handle).value_or(false); });
     }
@@ -574,7 +574,7 @@ TEST_F(AudioFrontendTests, InvalidInputs)
 
     // Test 2: invalid and unknown handles
     {
-        for (std::size_t handle : {INVALID_SOUND_HANDLE, std::size_t{999}})
+        for (std::size_t handle : {std::size_t{0}, std::size_t{999}})
         {
             SCOPED_TRACE(handle);
             expect_error(m_frontend.pause_sound(handle), error_code::invalid_handle);
@@ -586,8 +586,6 @@ TEST_F(AudioFrontendTests, InvalidInputs)
             expect_error(m_frontend.set_sound_position(handle, vec3::zero()), error_code::invalid_handle);
             expect_error(m_frontend.fade_out_music(handle, 1.0f), error_code::invalid_handle);
         }
-        EXPECT_FALSE(audio_frontend::is_handle_valid(INVALID_SOUND_HANDLE));
-        EXPECT_TRUE(audio_frontend::is_handle_valid(999));
     }
 
     // Test 3: bad values on a playing sound change nothing

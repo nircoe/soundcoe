@@ -7,7 +7,7 @@
 #include <system_error>
 #include <utility>
 
-#if SOUNDCOE_USE_LOGCOE
+#if SOUNDCOE_LOGGING
     #include <logcoe.hpp>
 #endif
 

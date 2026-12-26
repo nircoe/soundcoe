@@ -24,7 +24,7 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
             soundcoe_headers
             Threads::Threads
         PRIVATE
-            $<$<BOOL:${SOUNDCOE_USE_LOGCOE}>:logcoe>
+            $<$<BOOL:${SOUNDCOE_LOGGING}>:logcoe>
             stb_vorbis
             dr_libs
     )
@@ -36,7 +36,7 @@ else()
             Threads::Threads
         PRIVATE
             OpenAL
-            $<$<BOOL:${SOUNDCOE_USE_LOGCOE}>:logcoe>
+            $<$<BOOL:${SOUNDCOE_LOGGING}>:logcoe>
             stb_vorbis
             dr_libs
     )

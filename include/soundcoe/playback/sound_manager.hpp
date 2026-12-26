@@ -14,9 +14,6 @@
 
 namespace soundcoe
 {
-    constexpr sound_handle INVALID_SOUND_HANDLE = 0;
-    constexpr music_handle INVALID_MUSIC_HANDLE = 0;
-
     namespace internal
     {
         struct active_audio
@@ -54,8 +51,8 @@ namespace soundcoe
         // The real state of each handle, read from OpenAL.
         struct playback_snapshot
         {
-            std::unordered_map<sound_handle, sound_state> m_sounds;
-            std::unordered_map<music_handle, sound_state> m_music;
+            std::unordered_map<std::size_t, sound_state> m_sounds;
+            std::unordered_map<std::size_t, sound_state> m_music;
         };
 
         // Not thread-safe. Only the commands and the step of audio_frontend use it.
@@ -63,8 +60,8 @@ namespace soundcoe
         {
             resource_manager m_resource_manager;
             // Every entry has an active source. Code that frees a source also drops its entry.
-            std::unordered_map<sound_handle, active_audio> m_active_sounds;
-            std::unordered_map<music_handle, active_audio> m_active_music;
+            std::unordered_map<std::size_t, active_audio> m_active_sounds;
+            std::unordered_map<std::size_t, active_audio> m_active_music;
 
             master_values m_master;
 
@@ -177,13 +174,13 @@ namespace soundcoe
             bool update();
             [[nodiscard]] playback_snapshot snapshot();
 
-            [[nodiscard]] std::expected<void, error> play_sound(sound_handle handle,
+            [[nodiscard]] std::expected<void, error> play_sound(std::size_t handle,
                                                                 const std::string &key,
                                                                 float volume = 1.0f,
                                                                 float pitch = 1.0f,
                                                                 bool loop = false,
                                                                 sound_priority priority = sound_priority::medium);
-            [[nodiscard]] std::expected<void, error> play_sound3d(sound_handle handle,
+            [[nodiscard]] std::expected<void, error> play_sound3d(std::size_t handle,
                                                                   const std::string &key,
                                                                   const vec3 &position,
                                                                   const vec3 &velocity = vec3::zero(),
@@ -191,55 +188,55 @@ namespace soundcoe
                                                                   float pitch = 1.0f,
                                                                   bool loop = false,
                                                                   sound_priority priority = sound_priority::medium);
-            [[nodiscard]] std::expected<void, error> play_music(music_handle handle,
+            [[nodiscard]] std::expected<void, error> play_music(std::size_t handle,
                                                                 const std::string &key,
                                                                 float volume = 1.0f,
                                                                 float pitch = 1.0f,
                                                                 bool loop = true,
                                                                 sound_priority priority = sound_priority::critical);
 
-            [[nodiscard]] std::expected<void, error> pause_sound(sound_handle handle);
-            [[nodiscard]] std::expected<void, error> pause_music(music_handle handle);
+            [[nodiscard]] std::expected<void, error> pause_sound(std::size_t handle);
+            [[nodiscard]] std::expected<void, error> pause_music(std::size_t handle);
             void pause_all_sounds();
             void pause_all_music();
             void pause_all();
-            [[nodiscard]] std::expected<void, error> resume_sound(sound_handle handle);
-            [[nodiscard]] std::expected<void, error> resume_music(music_handle handle);
+            [[nodiscard]] std::expected<void, error> resume_sound(std::size_t handle);
+            [[nodiscard]] std::expected<void, error> resume_music(std::size_t handle);
             void resume_all_sounds();
             void resume_all_music();
             void resume_all();
-            [[nodiscard]] std::expected<void, error> stop_sound(sound_handle handle);
-            [[nodiscard]] std::expected<void, error> stop_music(music_handle handle);
+            [[nodiscard]] std::expected<void, error> stop_sound(std::size_t handle);
+            [[nodiscard]] std::expected<void, error> stop_music(std::size_t handle);
             void stop_all_sounds();
             void stop_all_music();
             void stop_all();
-            [[nodiscard]] std::expected<void, error> set_sound_volume(sound_handle handle, float volume);
-            [[nodiscard]] std::expected<void, error> set_music_volume(music_handle handle, float volume);
-            [[nodiscard]] std::expected<void, error> set_sound_pitch(sound_handle handle, float pitch);
-            [[nodiscard]] std::expected<void, error> set_music_pitch(music_handle handle, float pitch);
-            [[nodiscard]] std::expected<void, error> set_sound_position(sound_handle handle, const vec3 &position);
-            [[nodiscard]] std::expected<void, error> set_sound_velocity(sound_handle handle, const vec3 &velocity);
+            [[nodiscard]] std::expected<void, error> set_sound_volume(std::size_t handle, float volume);
+            [[nodiscard]] std::expected<void, error> set_music_volume(std::size_t handle, float volume);
+            [[nodiscard]] std::expected<void, error> set_sound_pitch(std::size_t handle, float pitch);
+            [[nodiscard]] std::expected<void, error> set_music_pitch(std::size_t handle, float pitch);
+            [[nodiscard]] std::expected<void, error> set_sound_position(std::size_t handle, const vec3 &position);
+            [[nodiscard]] std::expected<void, error> set_sound_velocity(std::size_t handle, const vec3 &velocity);
 
-            [[nodiscard]] std::expected<void, error> fade_in_sound(sound_handle handle,
+            [[nodiscard]] std::expected<void, error> fade_in_sound(std::size_t handle,
                                                                    const std::string &key,
                                                                    float duration,
                                                                    float volume = 1.0f,
                                                                    float pitch = 1.0f,
                                                                    bool loop = false,
                                                                    sound_priority priority = sound_priority::medium);
-            [[nodiscard]] std::expected<void, error> fade_in_music(music_handle handle,
+            [[nodiscard]] std::expected<void, error> fade_in_music(std::size_t handle,
                                                                    const std::string &key,
                                                                    float duration,
                                                                    float volume = 1.0f,
                                                                    float pitch = 1.0f,
                                                                    bool loop = true,
                                                                    sound_priority priority = sound_priority::critical);
-            [[nodiscard]] std::expected<void, error> fade_out_sound(sound_handle handle, float duration);
-            [[nodiscard]] std::expected<void, error> fade_out_music(music_handle handle, float duration);
-            [[nodiscard]] std::expected<void, error> fade_to_volume_sound(sound_handle handle,
+            [[nodiscard]] std::expected<void, error> fade_out_sound(std::size_t handle, float duration);
+            [[nodiscard]] std::expected<void, error> fade_out_music(std::size_t handle, float duration);
+            [[nodiscard]] std::expected<void, error> fade_to_volume_sound(std::size_t handle,
                                                                           float target_volume,
                                                                           float duration);
-            [[nodiscard]] std::expected<void, error> fade_to_volume_music(music_handle handle,
+            [[nodiscard]] std::expected<void, error> fade_to_volume_music(std::size_t handle,
                                                                           float target_volume,
                                                                           float duration);
 

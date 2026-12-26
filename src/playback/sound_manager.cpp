@@ -9,7 +9,7 @@
 #include <initializer_list>
 #include <utility>
 
-#if SOUNDCOE_USE_LOGCOE
+#if SOUNDCOE_LOGGING
     #include <logcoe.hpp>
 #endif
 
@@ -561,13 +561,13 @@ namespace soundcoe
         }
 
         std::expected<void, error> sound_manager::play_sound(
-            sound_handle handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
+            std::size_t handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
         {
             return play(m_active_sounds, handle, key, volume, pitch, loop, priority, "play_sound",
                         m_master.m_sounds_volume, m_master.m_sounds_pitch, m_master.m_sounds_mute);
         }
 
-        std::expected<void, error> sound_manager::play_sound3d(sound_handle handle,
+        std::expected<void, error> sound_manager::play_sound3d(std::size_t handle,
                                                                const std::string &key,
                                                                const vec3 &position,
                                                                const vec3 &velocity,
@@ -582,18 +582,18 @@ namespace soundcoe
         }
 
         std::expected<void, error> sound_manager::play_music(
-            music_handle handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
+            std::size_t handle, const std::string &key, float volume, float pitch, bool loop, sound_priority priority)
         {
             return play(m_active_music, handle, key, volume, pitch, loop, priority, "play_music",
                         m_master.m_music_volume, m_master.m_music_pitch, m_master.m_music_mute);
         }
 
-        std::expected<void, error> sound_manager::pause_sound(sound_handle handle)
+        std::expected<void, error> sound_manager::pause_sound(std::size_t handle)
         {
             return audio_operation(m_active_sounds, handle, sound_state::paused, "pause_sound");
         }
 
-        std::expected<void, error> sound_manager::pause_music(music_handle handle)
+        std::expected<void, error> sound_manager::pause_music(std::size_t handle)
         {
             return audio_operation(m_active_music, handle, sound_state::paused, "pause_music");
         }
@@ -614,12 +614,12 @@ namespace soundcoe
             audio_operation_all(m_active_music, sound_state::paused, "pause_all");
         }
 
-        std::expected<void, error> sound_manager::resume_sound(sound_handle handle)
+        std::expected<void, error> sound_manager::resume_sound(std::size_t handle)
         {
             return audio_operation(m_active_sounds, handle, sound_state::playing, "resume_sound");
         }
 
-        std::expected<void, error> sound_manager::resume_music(music_handle handle)
+        std::expected<void, error> sound_manager::resume_music(std::size_t handle)
         {
             return audio_operation(m_active_music, handle, sound_state::playing, "resume_music");
         }
@@ -640,12 +640,12 @@ namespace soundcoe
             audio_operation_all(m_active_music, sound_state::playing, "resume_all");
         }
 
-        std::expected<void, error> sound_manager::stop_sound(sound_handle handle)
+        std::expected<void, error> sound_manager::stop_sound(std::size_t handle)
         {
             return audio_operation(m_active_sounds, handle, sound_state::stopped, "stop_sound");
         }
 
-        std::expected<void, error> sound_manager::stop_music(music_handle handle)
+        std::expected<void, error> sound_manager::stop_music(std::size_t handle)
         {
             return audio_operation(m_active_music, handle, sound_state::stopped, "stop_music");
         }
@@ -666,39 +666,39 @@ namespace soundcoe
             audio_operation_all(m_active_music, sound_state::stopped, "stop_all");
         }
 
-        std::expected<void, error> sound_manager::set_sound_volume(sound_handle handle, float volume)
+        std::expected<void, error> sound_manager::set_sound_volume(std::size_t handle, float volume)
         {
             return set_audio_volume(m_active_sounds, handle, "set_sound_volume", volume, m_master.m_sounds_volume,
                                     m_master.m_sounds_mute);
         }
 
-        std::expected<void, error> sound_manager::set_music_volume(music_handle handle, float volume)
+        std::expected<void, error> sound_manager::set_music_volume(std::size_t handle, float volume)
         {
             return set_audio_volume(m_active_music, handle, "set_music_volume", volume, m_master.m_music_volume,
                                     m_master.m_music_mute);
         }
 
-        std::expected<void, error> sound_manager::set_sound_pitch(sound_handle handle, float pitch)
+        std::expected<void, error> sound_manager::set_sound_pitch(std::size_t handle, float pitch)
         {
             return set_audio_pitch(m_active_sounds, handle, "set_sound_pitch", pitch, m_master.m_sounds_pitch);
         }
 
-        std::expected<void, error> sound_manager::set_music_pitch(music_handle handle, float pitch)
+        std::expected<void, error> sound_manager::set_music_pitch(std::size_t handle, float pitch)
         {
             return set_audio_pitch(m_active_music, handle, "set_music_pitch", pitch, m_master.m_music_pitch);
         }
 
-        std::expected<void, error> sound_manager::set_sound_position(sound_handle handle, const vec3 &position)
+        std::expected<void, error> sound_manager::set_sound_position(std::size_t handle, const vec3 &position)
         {
             return set_audio_property(m_active_sounds, handle, property_type::position, "set_sound_position", position);
         }
 
-        std::expected<void, error> sound_manager::set_sound_velocity(sound_handle handle, const vec3 &velocity)
+        std::expected<void, error> sound_manager::set_sound_velocity(std::size_t handle, const vec3 &velocity)
         {
             return set_audio_property(m_active_sounds, handle, property_type::velocity, "set_sound_velocity", velocity);
         }
 
-        std::expected<void, error> sound_manager::fade_in_sound(sound_handle handle,
+        std::expected<void, error> sound_manager::fade_in_sound(std::size_t handle,
                                                                 const std::string &key,
                                                                 float duration,
                                                                 float volume,
@@ -717,7 +717,7 @@ namespace soundcoe
             return {};
         }
 
-        std::expected<void, error> sound_manager::fade_in_music(music_handle handle,
+        std::expected<void, error> sound_manager::fade_in_music(std::size_t handle,
                                                                 const std::string &key,
                                                                 float duration,
                                                                 float volume,
@@ -736,24 +736,24 @@ namespace soundcoe
             return {};
         }
 
-        std::expected<void, error> sound_manager::fade_out_sound(sound_handle handle, float duration)
+        std::expected<void, error> sound_manager::fade_out_sound(std::size_t handle, float duration)
         {
             return fade_to_volume(m_active_sounds, handle, 0.0f, duration, "fade_out_sound");
         }
 
-        std::expected<void, error> sound_manager::fade_out_music(music_handle handle, float duration)
+        std::expected<void, error> sound_manager::fade_out_music(std::size_t handle, float duration)
         {
             return fade_to_volume(m_active_music, handle, 0.0f, duration, "fade_out_music");
         }
 
-        std::expected<void, error> sound_manager::fade_to_volume_sound(sound_handle handle,
+        std::expected<void, error> sound_manager::fade_to_volume_sound(std::size_t handle,
                                                                        float target_volume,
                                                                        float duration)
         {
             return fade_to_volume(m_active_sounds, handle, target_volume, duration, "fade_to_volume_sound");
         }
 
-        std::expected<void, error> sound_manager::fade_to_volume_music(music_handle handle,
+        std::expected<void, error> sound_manager::fade_to_volume_music(std::size_t handle,
                                                                        float target_volume,
                                                                        float duration)
         {

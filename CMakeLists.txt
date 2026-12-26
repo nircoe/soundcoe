@@ -11,6 +11,7 @@ include(FetchContent)
 include(cmake/soundcoe_config.cmake)
 
 option(SOUNDCOE_BUILD_TESTS "Build the soundcoe test suite" OFF)
+option(SOUNDCOE_LOGGING "Log through logcoe" OFF)
 
 find_package(Threads REQUIRED)
 

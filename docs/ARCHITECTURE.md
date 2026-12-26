@@ -253,7 +253,7 @@ The two options cannot both be ON.
 
 ## Error Handling
 
-Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_USE_LOGCOE`, off by default). \
+Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_LOGGING`, off by default). \
 Messages are prefixed `Class::method`.
 
 Fallible functions return `std::expected<T, error>`. \

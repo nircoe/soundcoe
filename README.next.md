@@ -28,7 +28,8 @@ Thread-safe, single include.
 
 These are fetched automatically:
 - [OpenAL-Soft](https://github.com/kcat/openal-soft): audio backend (web uses Emscripten's OpenAL)
-- [logcoe](https://github.com/nircoe/logcoe): logging, only with `set(SOUNDCOE_USE_LOGCOE ON)` (off by default)
+- [logcoe](https://github.com/nircoe/logcoe): logging, only with `set(SOUNDCOE_LOGGING ON)` (off by default). \
+  The `SOUNDCOE_USE_LOGCOE` option of v0.1.0 does nothing
 - [testcoe](https://github.com/nircoe/testcoe): test framework, only when building the tests
 
 ## Quick Start
@@ -130,6 +131,8 @@ auto result = soundcoe::initialize(
 
 Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your
 target platforms.
+
+`sound_handle` and `music_handle` are separate types, so a sound handle can't be passed to a music function.
 
 On constrained targets, use a lower `max_sources` (default 64) and a real cache limit to save memory.
 

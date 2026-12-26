@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-#if SOUNDCOE_USE_LOGCOE
+#if SOUNDCOE_LOGGING
     #include <logcoe.hpp>
 #endif
 
@@ -17,8 +17,15 @@ namespace soundcoe
 
     constexpr std::size_t UNLIMITED_CACHE = std::numeric_limits<std::size_t>::max();
 
-    using sound_handle = std::size_t;
-    using music_handle = std::size_t;
+    enum class sound_handle : std::size_t
+    {
+    };
+    enum class music_handle : std::size_t
+    {
+    };
+
+    constexpr sound_handle INVALID_SOUND_HANDLE{0};
+    constexpr music_handle INVALID_MUSIC_HANDLE{0};
 
     enum class sound_state
     {

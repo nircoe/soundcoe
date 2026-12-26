@@ -1,5 +1,4 @@
 #include <soundcoe.hpp>
-#include <soundcoe/playback/sound_manager.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_helpers.hpp>
@@ -9,7 +8,38 @@ using namespace soundcoe;
 
 namespace
 {
-    constexpr std::size_t BAD_HANDLE = 999999;
+    constexpr sound_handle BAD_SOUND_HANDLE{999999};
+    constexpr music_handle BAD_MUSIC_HANDLE{999999};
+
+    // True if any sound call takes a Handle
+    template <typename Handle>
+    concept accepted_by_a_sound_call =
+        requires(Handle handle) { pause_sound(handle); } || requires(Handle handle) { resume_sound(handle); } ||
+        requires(Handle handle) { stop_sound(handle); } ||
+        requires(Handle handle) { set_sound_volume(handle, 1.0f); } ||
+        requires(Handle handle) { set_sound_pitch(handle, 1.0f); } ||
+        requires(Handle handle) { set_sound_position(handle, vec3()); } ||
+        requires(Handle handle) { set_sound_velocity(handle, vec3()); } ||
+        requires(Handle handle) { is_sound_playing(handle); } || requires(Handle handle) { is_sound_paused(handle); } ||
+        requires(Handle handle) { is_sound_stopped(handle); } ||
+        requires(Handle handle) { fade_out_sound(handle, 1.0f); } ||
+        requires(Handle handle) { fade_to_volume_sound(handle, 1.0f, 1.0f); };
+
+    // True if any music call takes a Handle
+    template <typename Handle>
+    concept accepted_by_a_music_call =
+        requires(Handle handle) { pause_music(handle); } || requires(Handle handle) { resume_music(handle); } ||
+        requires(Handle handle) { stop_music(handle); } ||
+        requires(Handle handle) { set_music_volume(handle, 1.0f); } ||
+        requires(Handle handle) { set_music_pitch(handle, 1.0f); } ||
+        requires(Handle handle) { is_music_playing(handle); } || requires(Handle handle) { is_music_paused(handle); } ||
+        requires(Handle handle) { is_music_stopped(handle); } ||
+        requires(Handle handle) { fade_out_music(handle, 1.0f); } ||
+        requires(Handle handle) { fade_to_volume_music(handle, 1.0f, 1.0f); };
+
+    static_assert(accepted_by_a_sound_call<sound_handle> && !accepted_by_a_sound_call<music_handle>);
+    static_assert(accepted_by_a_music_call<music_handle> && !accepted_by_a_music_call<sound_handle>);
+    static_assert(!accepted_by_a_sound_call<std::size_t> && !accepted_by_a_music_call<std::size_t>);
 } // namespace
 
 //==============================================================================
@@ -143,13 +173,14 @@ TEST_F(PublicApiTests, Playing)
     {
         EXPECT_FALSE(is_handle_valid(INVALID_SOUND_HANDLE));
         EXPECT_FALSE(is_handle_valid(INVALID_MUSIC_HANDLE));
-        EXPECT_TRUE(is_handle_valid(BAD_HANDLE));
-        EXPECT_FALSE(is_sound_playing(BAD_HANDLE).has_value());
-        EXPECT_FALSE(is_music_playing(BAD_HANDLE).has_value());
-        EXPECT_FALSE(is_sound_paused(BAD_HANDLE).has_value());
-        EXPECT_FALSE(is_music_paused(BAD_HANDLE).has_value());
-        EXPECT_FALSE(is_sound_stopped(BAD_HANDLE).has_value());
-        EXPECT_FALSE(is_music_stopped(BAD_HANDLE).has_value());
+        EXPECT_TRUE(is_handle_valid(BAD_SOUND_HANDLE));
+        EXPECT_TRUE(is_handle_valid(BAD_MUSIC_HANDLE));
+        EXPECT_FALSE(is_sound_playing(BAD_SOUND_HANDLE).has_value());
+        EXPECT_FALSE(is_music_playing(BAD_MUSIC_HANDLE).has_value());
+        EXPECT_FALSE(is_sound_paused(BAD_SOUND_HANDLE).has_value());
+        EXPECT_FALSE(is_music_paused(BAD_MUSIC_HANDLE).has_value());
+        EXPECT_FALSE(is_sound_stopped(BAD_SOUND_HANDLE).has_value());
+        EXPECT_FALSE(is_music_stopped(BAD_MUSIC_HANDLE).has_value());
     }
 }
 
@@ -250,12 +281,12 @@ TEST_F(PublicApiTests, PauseResumeStop)
 
     // Test 6: bad handles
     {
-        EXPECT_FALSE(pause_sound(BAD_HANDLE).has_value());
-        EXPECT_FALSE(pause_music(BAD_HANDLE).has_value());
-        EXPECT_FALSE(resume_sound(BAD_HANDLE).has_value());
-        EXPECT_FALSE(resume_music(BAD_HANDLE).has_value());
-        EXPECT_FALSE(stop_sound(BAD_HANDLE).has_value());
-        EXPECT_FALSE(stop_music(BAD_HANDLE).has_value());
+        EXPECT_FALSE(pause_sound(BAD_SOUND_HANDLE).has_value());
+        EXPECT_FALSE(pause_music(BAD_MUSIC_HANDLE).has_value());
+        EXPECT_FALSE(resume_sound(BAD_SOUND_HANDLE).has_value());
+        EXPECT_FALSE(resume_music(BAD_MUSIC_HANDLE).has_value());
+        EXPECT_FALSE(stop_sound(BAD_SOUND_HANDLE).has_value());
+        EXPECT_FALSE(stop_music(BAD_MUSIC_HANDLE).has_value());
     }
 }
 
@@ -288,12 +319,12 @@ TEST_F(PublicApiTests, Setters)
 
     // Test 3: bad handles
     {
-        EXPECT_FALSE(set_sound_volume(BAD_HANDLE, 0.5f).has_value());
-        EXPECT_FALSE(set_music_volume(BAD_HANDLE, 0.5f).has_value());
-        EXPECT_FALSE(set_sound_pitch(BAD_HANDLE, 1.0f).has_value());
-        EXPECT_FALSE(set_music_pitch(BAD_HANDLE, 1.0f).has_value());
-        EXPECT_FALSE(set_sound_position(BAD_HANDLE, vec3::zero()).has_value());
-        EXPECT_FALSE(set_sound_velocity(BAD_HANDLE, vec3::zero()).has_value());
+        EXPECT_FALSE(set_sound_volume(BAD_SOUND_HANDLE, 0.5f).has_value());
+        EXPECT_FALSE(set_music_volume(BAD_MUSIC_HANDLE, 0.5f).has_value());
+        EXPECT_FALSE(set_sound_pitch(BAD_SOUND_HANDLE, 1.0f).has_value());
+        EXPECT_FALSE(set_music_pitch(BAD_MUSIC_HANDLE, 1.0f).has_value());
+        EXPECT_FALSE(set_sound_position(BAD_SOUND_HANDLE, vec3::zero()).has_value());
+        EXPECT_FALSE(set_sound_velocity(BAD_SOUND_HANDLE, vec3::zero()).has_value());
     }
 }
 
@@ -350,10 +381,10 @@ TEST_F(PublicApiTests, Fades)
     {
         EXPECT_FALSE(fade_in_sound("missing.wav", 0.2f).has_value());
         EXPECT_FALSE(fade_in_music("missing.wav", 0.2f).has_value());
-        EXPECT_FALSE(fade_out_sound(BAD_HANDLE, 0.2f).has_value());
-        EXPECT_FALSE(fade_out_music(BAD_HANDLE, 0.2f).has_value());
-        EXPECT_FALSE(fade_to_volume_sound(BAD_HANDLE, 0.5f, 0.2f).has_value());
-        EXPECT_FALSE(fade_to_volume_music(BAD_HANDLE, 0.5f, 0.2f).has_value());
+        EXPECT_FALSE(fade_out_sound(BAD_SOUND_HANDLE, 0.2f).has_value());
+        EXPECT_FALSE(fade_out_music(BAD_MUSIC_HANDLE, 0.2f).has_value());
+        EXPECT_FALSE(fade_to_volume_sound(BAD_SOUND_HANDLE, 0.5f, 0.2f).has_value());
+        EXPECT_FALSE(fade_to_volume_music(BAD_MUSIC_HANDLE, 0.5f, 0.2f).has_value());
     }
 }
 
