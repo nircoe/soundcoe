@@ -132,9 +132,9 @@ auto result = soundcoe::initialize(
 Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your
 target platforms.
 
-`sound_handle` and `music_handle` are separate types, so a sound handle can't be passed to a music function.
-
 On constrained targets, use a lower `max_sources` (default 64) and a real cache limit to save memory.
+
+`sound_handle` and `music_handle` are separate types, so a sound handle can't be passed to a music function.
 
 The full function list is documented in the docstrings of `include/soundcoe.hpp`. \
 When changing scenes, load the next scene before unloading the previous one.

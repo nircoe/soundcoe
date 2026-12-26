@@ -35,10 +35,14 @@ if (engine)
 
 ```cpp
 auto battle = soundcoe::fade_in_music("battle_theme.ogg", 3.0f);
-if (battle) {
+
+// Later in the game. A new fade starts from the volume at that moment.
+if (battle)
     static_cast<void>(soundcoe::fade_to_volume_music(*battle, 0.3f, 1.5f));  // Fade to 30% over 1.5 seconds
+
+// When the battle ends
+if (battle)
     static_cast<void>(soundcoe::fade_out_music(*battle, 2.0f));
-}
 ```
 
 ### Master Volume Controls
