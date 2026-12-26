@@ -23,7 +23,7 @@ namespace soundcoe
 
             [[nodiscard]] float fade_elapsed(const active_audio &audio, fade_clock::time_point now)
             {
-                return std::chrono::duration<float>(now - audio.m_fade_start).count();
+                return std::chrono::duration<float>(audio.m_paused_at.value_or(now) - audio.m_fade_start).count();
             }
 
             [[nodiscard]] float fade_volume(const active_audio &audio, fade_clock::time_point now)
@@ -75,6 +75,7 @@ namespace soundcoe
             audio.m_fade_duration = 0.0f;
             audio.m_fade_start_volume = 0.0f;
             audio.m_fade_target_volume = 0.0f;
+            audio.m_paused_at.reset();
         }
 
         void sound_manager::update_all_sounds_volume()
@@ -184,7 +185,7 @@ namespace soundcoe
                     error_code::invalid_state,
                     std::format("sound_manager::{}: Cannot fade audio that is not playing.", method)));
 
-            start_fade(audio, audio.m_base_volume, target_volume, duration);
+            start_fade(audio, unmuted_volume(audio), target_volume, duration);
             return {};
         }
 
@@ -240,24 +241,44 @@ namespace soundcoe
             std::size_t handle,
             property_type type,
             const std::string &method,
-            float value,
-            float y,
-            float z)
+            const vec3 &value)
         {
             auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
 
             sound_source &source = get_source((*found)->second);
-            const vec3 vec = {value, y, z};
 
             switch (type)
             {
                 case property_type::position:
-                    return source.set_position(vec);
+                    if (auto r = source.set_position(value); !r) return r;
+                    return source.set_relative(false);
                 case property_type::velocity:
-                    return source.set_velocity(vec);
+                    return source.set_velocity(value);
             }
             std::unreachable();
+        }
+
+        std::expected<void, error> sound_manager::pause_audio(active_audio &audio)
+        {
+            sound_source &source = get_source(audio);
+            if (auto r = source.pause(); !r) return r;
+
+            // A source that already ended stays stopped, so its fade has to keep running to drop the handle.
+            if (audio.m_is_fading && !audio.m_paused_at && source.is_paused()) audio.m_paused_at = fade_clock::now();
+            return {};
+        }
+
+        std::expected<void, error> sound_manager::resume_audio(active_audio &audio)
+        {
+            if (auto r = get_source(audio).play(); !r) return r;
+
+            if (audio.m_paused_at)
+            {
+                audio.m_fade_start += fade_clock::now() - *audio.m_paused_at;
+                audio.m_paused_at.reset();
+            }
+            return {};
         }
 
         std::expected<void, error> sound_manager::audio_operation(
@@ -277,9 +298,9 @@ namespace soundcoe
                     if (!source.is_paused())
                         return std::unexpected(error_handler::make_error(
                             error_code::invalid_state, std::format("sound_manager::{}: Audio is not paused", method)));
-                    return source.play();
+                    return resume_audio((*found)->second);
                 case sound_state::paused:
-                    return source.pause();
+                    return pause_audio((*found)->second);
                 case sound_state::stopped:
                     if (auto r = source.stop(); !r) return r;
 
@@ -304,13 +325,13 @@ namespace soundcoe
                 {
                     case sound_state::playing:
                         if (source.is_paused())
-                            r = source.play();
+                            r = resume_audio(it->second);
                         else
                             logcoe::warning("sound_manager::" + method + ": handle " + std::to_string(it->first) +
                                             " is not paused");
                         break;
                     case sound_state::paused:
-                        r = source.pause();
+                        r = pause_audio(it->second);
                         break;
                     case sound_state::stopped:
                         r = source.stop();
@@ -380,13 +401,13 @@ namespace soundcoe
                 logcoe::warning("sound_manager::" + method + ": Failed to set pitch for " + key);
             if (!(source->get().set_looping(loop)))
                 logcoe::warning("sound_manager::" + method + ": Failed to set looping for " + key);
-            if (is_3d)
-            {
-                if (!(source->get().set_position(position)))
-                    logcoe::warning("sound_manager::" + method + ": Failed to set position for " + key);
-                if (!(source->get().set_velocity(velocity)))
-                    logcoe::warning("sound_manager::" + method + ": Failed to set velocity for " + key);
-            }
+            // The source keeps these from its last use, so every play writes them.
+            if (!(source->get().set_position(position)))
+                logcoe::warning("sound_manager::" + method + ": Failed to set position for " + key);
+            if (!(source->get().set_velocity(velocity)))
+                logcoe::warning("sound_manager::" + method + ": Failed to set velocity for " + key);
+            if (!(source->get().set_relative(!is_3d)))
+                logcoe::warning("sound_manager::" + method + ": Failed to set relative for " + key);
             if (auto r = source->get().play(); !r)
             {
                 m_resource_manager.release_source(source.value());
@@ -459,7 +480,7 @@ namespace soundcoe
         bool sound_manager::has_playing_or_fading(const std::unordered_map<std::size_t, active_audio> &active_audio_)
         {
             return std::ranges::any_of(active_audio_, [this](const auto &item)
-            { return item.second.m_is_fading || get_source(item.second).is_playing(); });
+            { return (item.second.m_is_fading && !item.second.m_paused_at) || get_source(item.second).is_playing(); });
         }
 
         void sound_manager::handle_inactive_audio(std::unordered_map<std::size_t, active_audio> &active_audio_)
@@ -495,8 +516,8 @@ namespace soundcoe
             m_active_music.clear();
 
             m_master = {};
-            m_listener_forward = vec3::zero();
-            m_listener_up = vec3::zero();
+            m_listener_forward = {0.0f, 0.0f, -1.0f};
+            m_listener_up = vec3::up();
 
             m_resource_manager.shutdown();
         }
@@ -669,14 +690,12 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::set_sound_position(sound_handle handle, const vec3 &position)
         {
-            return set_audio_property(m_active_sounds, handle, property_type::position, "set_sound_position",
-                                      position.x, position.y, position.z);
+            return set_audio_property(m_active_sounds, handle, property_type::position, "set_sound_position", position);
         }
 
         std::expected<void, error> sound_manager::set_sound_velocity(sound_handle handle, const vec3 &velocity)
         {
-            return set_audio_property(m_active_sounds, handle, property_type::velocity, "set_sound_velocity",
-                                      velocity.x, velocity.y, velocity.z);
+            return set_audio_property(m_active_sounds, handle, property_type::velocity, "set_sound_velocity", velocity);
         }
 
         std::expected<void, error> sound_manager::fade_in_sound(sound_handle handle,

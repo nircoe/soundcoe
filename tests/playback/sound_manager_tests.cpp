@@ -179,6 +179,21 @@ protected:
         alGetSource3f(active_source(), property, &value.x, &value.y, &value.z);
         return value;
     }
+
+    static bool source_relative()
+    {
+        ALint value = -1;
+        alGetSourcei(active_source(), AL_SOURCE_RELATIVE, &value);
+        return value == AL_TRUE;
+    }
+
+    static void expect_orientation(const vec3 &forward, const vec3 &up)
+    {
+        ALfloat orientation[6] = {};
+        alGetListenerfv(AL_ORIENTATION, orientation);
+        expect_vec3_near(vec3(orientation[0], orientation[1], orientation[2]), forward);
+        expect_vec3_near(vec3(orientation[3], orientation[4], orientation[5]), up);
+    }
 };
 
 //==============================================================================
@@ -409,6 +424,8 @@ TEST_F(SoundManagerTests, UpdateAndIdleTime)
         auto music = fade_in_music("background.wav", 5.0f);
         ASSERT_TRUE(music);
         ASSERT_TRUE(m_sound_manager.pause_music(*music));
+        EXPECT_FALSE(m_sound_manager.update());
+        ASSERT_TRUE(m_sound_manager.resume_music(*music));
         EXPECT_TRUE(m_sound_manager.update());
         m_sound_manager.stop_all();
         EXPECT_FALSE(m_sound_manager.update());
@@ -953,6 +970,96 @@ TEST_F(SoundManagerTests, SetterDuringFades)
 }
 
 //==============================================================================
+//                                  Fade Start
+//==============================================================================
+
+TEST_F(SoundManagerTests, FadeStartsFromCurrentVolume)
+{
+    initialize_sound_manager();
+
+    // Test 1: a fade out partway into a fade in doesn't jump up to the fade in's target
+    {
+        auto handle = fade_in_sound("beep.wav", 5.0f, 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        step_fade();
+        const float gain = source_value(AL_GAIN);
+
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 5.0f));
+        step_fade();
+        EXPECT_LE(source_value(AL_GAIN), gain);
+    }
+}
+
+//==============================================================================
+//                                 Paused Fades
+//==============================================================================
+
+TEST_F(SoundManagerTests, PausedFades)
+{
+    initialize_sound_manager();
+
+    // Test 1: a paused fade keeps its gain through time, mute and unmute, and resume finishes it
+    {
+        auto handle = fade_in_sound("beep.wav", 0.5f, 0.8f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        step_fade();
+        ASSERT_TRUE(m_sound_manager.pause_sound(*handle));
+        m_sound_manager.update();
+        const float gain = source_value(AL_GAIN);
+
+        wait_for_fade(0.5f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), gain);
+        EXPECT_EQ(sound_state_of(*handle), sound_state::paused);
+
+        m_sound_manager.mute_all_sounds();
+        m_sound_manager.unmute_all_sounds();
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), gain);
+
+        ASSERT_TRUE(m_sound_manager.resume_sound(*handle));
+        m_sound_manager.update();
+        EXPECT_LT(source_value(AL_GAIN), 0.8f);
+
+        wait_for_fade(0.5f);
+        EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.8f);
+    }
+
+    // Test 2: a paused fade out doesn't stop the music until it's resumed
+    {
+        m_sound_manager.stop_all();
+        auto handle = play_music("background.wav");
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_out_music(*handle, 0.3f));
+        step_fade();
+
+        m_sound_manager.pause_all();
+        wait_for_fade(0.3f);
+        EXPECT_EQ(music_state_of(*handle), sound_state::paused);
+
+        m_sound_manager.resume_all();
+        wait_for_fade(0.3f);
+        EXPECT_FALSE(music_state_of(*handle));
+    }
+
+#ifndef __EMSCRIPTEN__
+    // Web sees that a sound ended only when the page is idle, which never happens during a test
+    // Test 3: pause_all after a sound ended during its fade out still removes the handle
+    {
+        test_audio_files::create_wav_file(test_audio_files::s_general_dir / "short.wav", 4410);
+        auto handle = play_sound("short.wav");
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 1.0f));
+        for (int i = 0; i < 200 && sound_state_of(*handle) != sound_state::stopped; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ASSERT_EQ(sound_state_of(*handle), sound_state::stopped);
+
+        m_sound_manager.pause_all();
+        wait_for_fade(1.0f);
+        EXPECT_FALSE(sound_state_of(*handle));
+    }
+#endif
+}
+
+//==============================================================================
 //                                  3D Sound
 //==============================================================================
 
@@ -976,6 +1083,55 @@ TEST_F(SoundManagerTests, SpatialProperties)
         vec3 new_velocity(0.4f, 0.5f, 0.6f);
         ASSERT_TRUE(m_sound_manager.set_sound_velocity(*handle, new_velocity));
         expect_vec3_near(source_vector(AL_VELOCITY), new_velocity);
+    }
+
+    // Test 2: a 2D sound stays on the listener until it gets a position
+    {
+        m_sound_manager.stop_all();
+        auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        EXPECT_TRUE(source_relative());
+
+        ASSERT_TRUE(m_sound_manager.set_listener_position(vec3(10.0f, 0.0f, 0.0f)));
+        ASSERT_TRUE(m_sound_manager.set_sound_velocity(*handle, vec3(1.0f, 0.0f, 0.0f)));
+        EXPECT_TRUE(source_relative());
+        expect_vec3_near(source_vector(AL_POSITION), vec3::zero());
+
+        ASSERT_TRUE(m_sound_manager.set_sound_position(*handle, vec3(1.0f, 2.0f, 3.0f)));
+        EXPECT_FALSE(source_relative());
+    }
+}
+
+//==============================================================================
+//                              Listener Defaults
+//==============================================================================
+
+TEST_F(SoundManagerTests, ListenerDefaults)
+{
+    const vec3 default_forward(0.0f, 0.0f, -1.0f);
+    const vec3 custom(1.0f, 0.0f, 0.0f);
+
+    // Test 1: setting only forward keeps the default up
+    {
+        initialize_sound_manager();
+        ASSERT_TRUE(m_sound_manager.set_listener_forward(custom));
+        expect_orientation(custom, vec3::up());
+    }
+
+    // Test 2: setting only up keeps the default forward, also after shutdown()
+    {
+        m_sound_manager.shutdown();
+        initialize_sound_manager();
+        ASSERT_TRUE(m_sound_manager.set_listener_up(custom));
+        expect_orientation(default_forward, custom);
+    }
+
+    // Test 3: the up set before shutdown() is gone too
+    {
+        m_sound_manager.shutdown();
+        initialize_sound_manager();
+        ASSERT_TRUE(m_sound_manager.set_listener_forward(custom));
+        expect_orientation(custom, vec3::up());
     }
 }
 
@@ -1039,6 +1195,23 @@ TEST_F(SoundManagerTests, ReusedSource)
             unload("explosion.wav");
         }
         EXPECT_EQ(get_active_sounds_count(), 0);
+    }
+
+    // Test 5: a reused source doesn't keep the position and velocity of the sound before
+    {
+        m_sound_manager.stop_all();
+        const vec3 position(1.0f, 2.0f, 3.0f);
+        const vec3 velocity(0.1f, 0.2f, 0.3f);
+        ASSERT_TRUE(play_sound3d("beep.wav", position, velocity, 1.0f, 1.0f, true));
+        EXPECT_FALSE(source_relative());
+
+        ASSERT_TRUE(play_sound("beep.wav", 1.0f, 1.0f, true));
+        expect_vec3_near(source_vector(AL_POSITION), vec3::zero());
+        expect_vec3_near(source_vector(AL_VELOCITY), vec3::zero());
+        EXPECT_TRUE(source_relative());
+
+        ASSERT_TRUE(play_sound3d("beep.wav", position, velocity, 1.0f, 1.0f, true));
+        EXPECT_FALSE(source_relative());
     }
 }
 

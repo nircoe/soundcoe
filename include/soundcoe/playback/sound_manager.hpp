@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
@@ -23,6 +24,8 @@ namespace soundcoe
             std::size_t m_source_index;
             std::size_t m_stream_buffer_size = 0;
             std::chrono::steady_clock::time_point m_fade_start;
+            // Set only while a fade is paused.
+            std::optional<std::chrono::steady_clock::time_point> m_paused_at;
             float m_base_volume;
             float m_base_pitch;
             float m_stream_position = 0.0f;
@@ -65,8 +68,8 @@ namespace soundcoe
 
             master_values m_master;
 
-            vec3 m_listener_forward;
-            vec3 m_listener_up;
+            vec3 m_listener_forward = {0.0f, 0.0f, -1.0f};
+            vec3 m_listener_up = vec3::up();
 
             [[nodiscard]] sound_source &get_source(const active_audio &audio);
 
@@ -121,9 +124,10 @@ namespace soundcoe
                 std::size_t handle,
                 property_type type,
                 const std::string &method,
-                float value,
-                float y = 0.0f,
-                float z = 0.0f);
+                const vec3 &value);
+
+            [[nodiscard]] std::expected<void, error> pause_audio(active_audio &audio);
+            [[nodiscard]] std::expected<void, error> resume_audio(active_audio &audio);
 
             [[nodiscard]] std::expected<void, error> audio_operation(
                 std::unordered_map<std::size_t, active_audio> &active_audio_,

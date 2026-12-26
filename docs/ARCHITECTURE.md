@@ -129,8 +129,8 @@ State queries answer from the same tables, so right after `pause_sound()`, `is_s
 `play_*`, `fade_in_*` and `load_scene` decode files that aren't cached on the calling thread before they return.
 
 The audio thread runs commands in the order they were posted. \
-While something is playing or fading, it also runs a step about every 10 ms, which advances the fades and copies the
-real playback states back to the frontend.
+While something is playing or fading (a paused fade doesn't count), it also runs a step about every 10 ms, which
+advances the fades and copies the real playback states back to the frontend.
 
 Some failures show up only after the call returned. \
 A sound that can't start (OpenAL error, or every source outranks it) is logged and its handle becomes invalid. \

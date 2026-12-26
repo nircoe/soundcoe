@@ -40,8 +40,8 @@ namespace soundcoe
         {
             vec3 m_position;
             vec3 m_velocity;
-            vec3 m_forward;
-            vec3 m_up;
+            vec3 m_forward = {0.0f, 0.0f, -1.0f};
+            vec3 m_up = vec3::up();
         };
 
         /**

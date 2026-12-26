@@ -473,3 +473,28 @@ TEST_F(PublicApiTests, Listener)
         expect_vec3_near(get_listener_up(), up);
     }
 }
+
+//==============================================================================
+//                              Listener Defaults
+//==============================================================================
+
+TEST_F(PublicApiTests, ListenerDefaults)
+{
+    const vec3 default_forward(0.0f, 0.0f, -1.0f);
+
+    // Test 1: before any set
+    {
+        expect_vec3_near(get_listener_forward(), default_forward);
+        expect_vec3_near(get_listener_up(), vec3::up());
+    }
+
+    // Test 2: after shutdown()
+    {
+        initialize_soundcoe();
+        ASSERT_TRUE(set_listener_forward(vec3(1.0f, 0.0f, 0.0f)));
+        ASSERT_TRUE(set_listener_up(vec3(0.0f, 0.0f, 1.0f)));
+        shutdown();
+        expect_vec3_near(get_listener_forward(), default_forward);
+        expect_vec3_near(get_listener_up(), vec3::up());
+    }
+}
