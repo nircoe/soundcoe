@@ -54,6 +54,7 @@ namespace soundcoe
 
         [[nodiscard]] static vec3 zero() { return vec3(); }
         [[nodiscard]] static vec3 up() { return vec3(0.0f, 1.0f, 0.0f); }
+        [[nodiscard]] static vec3 forward() { return vec3(0.0f, 0.0f, -1.0f); }
         [[nodiscard]] static float dot(const vec3 &v, const vec3 &u) { return v.dot(u); }
         [[nodiscard]] static vec3 cross(const vec3 &v, const vec3 &u) { return v.cross(u); }
         [[nodiscard]] static float distance(const vec3 &v, const vec3 &u) { return v.distance(u); }

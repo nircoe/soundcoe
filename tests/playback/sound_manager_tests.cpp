@@ -1048,9 +1048,7 @@ TEST_F(SoundManagerTests, PausedFades)
         auto handle = play_sound("short.wav");
         ASSERT_TRUE(handle);
         ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 1.0f));
-        for (int i = 0; i < 200 && sound_state_of(*handle) != sound_state::stopped; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        ASSERT_EQ(sound_state_of(*handle), sound_state::stopped);
+        ASSERT_TRUE(wait_until([&]() { return sound_state_of(*handle) == sound_state::stopped; }));
 
         m_sound_manager.pause_all();
         wait_for_fade(1.0f);
@@ -1308,9 +1306,7 @@ TEST_F(SoundManagerTests, PlaybackControlErrors)
         test_audio_files::create_wav_file(test_audio_files::s_general_dir / "short.wav", 4410);
         auto handle = play_sound("short.wav");
         ASSERT_TRUE(handle);
-        for (int i = 0; i < 200 && sound_state_of(*handle) != sound_state::stopped; ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        ASSERT_EQ(sound_state_of(*handle), sound_state::stopped);
+        ASSERT_TRUE(wait_until([&]() { return sound_state_of(*handle) == sound_state::stopped; }));
 
         EXPECT_TRUE(m_sound_manager.pause_sound(*handle));
         auto r = m_sound_manager.resume_sound(*handle);

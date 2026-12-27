@@ -516,7 +516,7 @@ namespace soundcoe
             m_active_music.clear();
 
             m_master = {};
-            m_listener_forward = {0.0f, 0.0f, -1.0f};
+            m_listener_forward = vec3::forward();
             m_listener_up = vec3::up();
 
             m_resource_manager.shutdown();

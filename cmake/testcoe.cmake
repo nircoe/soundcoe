@@ -6,10 +6,6 @@ function(soundcoe_fetch_testcoe)
 
     message(STATUS "[soundcoe] Fetching testcoe from source...")
 
-    if(POLICY CMP0135)
-        cmake_policy(SET CMP0135 NEW)
-    endif()
-
     FetchContent_Declare(
         testcoe
         URL https://github.com/nircoe/testcoe/archive/refs/tags/v0.3.0.tar.gz

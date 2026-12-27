@@ -65,7 +65,7 @@ namespace soundcoe
 
             master_values m_master;
 
-            vec3 m_listener_forward = {0.0f, 0.0f, -1.0f};
+            vec3 m_listener_forward = vec3::forward();
             vec3 m_listener_up = vec3::up();
 
             [[nodiscard]] sound_source &get_source(const active_audio &audio);

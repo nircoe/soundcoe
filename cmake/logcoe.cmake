@@ -15,10 +15,6 @@ function(soundcoe_fetch_logcoe)
 
     message(STATUS "[soundcoe] Fetching logcoe from source...")
 
-    if(POLICY CMP0135)
-        cmake_policy(SET CMP0135 NEW)
-    endif()
-
     FetchContent_Declare(
         logcoe
         URL https://github.com/nircoe/logcoe/archive/refs/tags/v0.1.1.tar.gz
