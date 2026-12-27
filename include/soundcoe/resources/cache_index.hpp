@@ -15,7 +15,7 @@ namespace soundcoe
     {
         /**
          * Tracks the loaded scenes, the running loads and which files are cached, and picks what to evict. A key is the
-         * file's full path. Makes no OpenAL calls. Has no mutex, the owner locks.
+         * file's full path in UTF-8. Makes no OpenAL calls. Has no mutex, the owner locks.
          */
         class cache_index
         {

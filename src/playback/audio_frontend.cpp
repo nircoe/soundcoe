@@ -59,17 +59,30 @@ namespace soundcoe
                     return make_unexpected(error_code::invalid_argument, "initialize",
                                            "Audio root directory cannot be empty");
 
-                std::error_code ec;
-                if (!std::filesystem::is_directory(directory, ec))
-                    return make_unexpected(error_code::directory_not_found, "initialize",
-                                           "Audio root directory does not exist or is not a directory: " +
-                                               path_text(directory));
+                std::filesystem::path joined = directory;
+                if (directory.is_relative())
+                {
+                    auto executable = executable_directory();
+                    if (!executable) return std::unexpected(executable.error());
+                    joined = *executable / directory;
+                }
 
-                auto audio_root = std::filesystem::absolute(directory, ec);
+                std::error_code ec;
+                auto audio_root = std::filesystem::absolute(joined, ec);
                 if (ec)
                     return std::unexpected(
-                        error_handler::make_filesystem_error("audio_frontend::initialize", path_text(directory), ec));
-                return audio_root.lexically_normal();
+                        error_handler::make_filesystem_error("audio_frontend::initialize", path_text(joined), ec));
+                audio_root = audio_root.lexically_normal();
+
+                if (!std::filesystem::is_directory(audio_root, ec))
+                    return make_unexpected(error_code::directory_not_found, "initialize",
+                                           "Audio root directory does not exist or is not a directory: " +
+                                               path_text(audio_root));
+                // Cache keys start with the root
+                if (!to_key(audio_root))
+                    return make_unexpected(error_code::invalid_argument, "initialize",
+                                           "Audio root directory is not valid Unicode: " + path_text(audio_root));
+                return audio_root;
             }
         } // namespace
 
@@ -469,6 +482,14 @@ namespace soundcoe
                                        "Need to shutdown soundcoe before initialize it again");
 
             logcoe::initialize(level, "soundcoe");
+
+            if (!to_path(sound_subdir) || !to_path(music_subdir))
+            {
+                auto failure =
+                    make_unexpected(error_code::invalid_argument, "initialize", "Subfolder names must be valid UTF-8");
+                logcoe::shutdown();
+                return failure;
+            }
 
             auto audio_root = find_audio_root(audio_root_directory);
             if (!audio_root)

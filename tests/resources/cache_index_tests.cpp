@@ -1,6 +1,7 @@
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/resources/cache_index.hpp>
+#include <soundcoe/utils/paths.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <algorithm>
@@ -417,3 +418,91 @@ TEST_F(CacheIndexTests, FilesystemErrors)
         EXPECT_TRUE(keys->empty());
     }
 }
+
+//==============================================================================
+//                                     Names
+//==============================================================================
+
+TEST_F(CacheIndexTests, NonEnglishNames)
+{
+    const std::filesystem::path scene(u8"\u97f3");
+    const std::filesystem::path file(u8"\u0437\u0432\u0443\u043a.wav");
+    std::filesystem::create_directories(m_root / scene);
+    test_audio_files::create_wav_file(m_root / scene / file, 1000);
+    const std::string scene_name = "\xE9\x9F\xB3";
+    const std::string file_name = "\xD0\xB7\xD0\xB2\xD1\x83\xD0\xBA.wav";
+    const std::string expected = path_text(m_root / scene / file);
+
+    cache_index index(m_root, UNLIMITED_CACHE);
+
+    // Test 1: the scene is scanned and its file found by the UTF-8 name
+    {
+        load_scene(index, scene_name);
+        auto found = index.find_file(file_name);
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, expected);
+    }
+
+    // Test 2: removing the scene removes its files
+    {
+        EXPECT_EQ(index.remove_scene(scene_name), std::vector<std::string>{expected});
+        EXPECT_EQ(index.get_file_count(), 0);
+    }
+}
+
+TEST_F(CacheIndexTests, InvalidNames)
+{
+    cache_index index(m_root, UNLIMITED_CACHE);
+    index.add_scene("sounds");
+
+    // Test 1: a stray byte, a cut sequence, an overlong form, a surrogate and a code point over the limit
+    {
+        for (const std::string name : {"\xFF", "\x80", "\xC3", "\xE0\x80\x80", "\xED\xA0\x80", "\xF0\x80\x80\x80",
+                                       "\xF4\x90\x80\x80", "\xC3\x28"})
+        {
+            SCOPED_TRACE(::testing::PrintToString(name));
+            auto found = index.find_file(name);
+            ASSERT_FALSE(found);
+            EXPECT_EQ(found.error().code, error_code::invalid_argument);
+
+            auto keys = cache_index::scan_scene(m_root, name);
+            ASSERT_FALSE(keys);
+            EXPECT_EQ(keys.error().code, error_code::invalid_argument);
+        }
+    }
+
+    // Test 2: the first and last code points of each length are valid
+    {
+        for (const std::string name : {"\xC2\x80", "\xDF\xBF", "\xE0\xA0\x80", "\xED\x9F\xBF", "\xEF\xBF\xBF",
+                                       "\xF0\x90\x80\x80", "\xF4\x8F\xBF\xBF"})
+        {
+            SCOPED_TRACE(::testing::PrintToString(name));
+            auto found = index.find_file(name);
+            ASSERT_FALSE(found);
+            EXPECT_EQ(found.error().code, error_code::file_not_found);
+        }
+    }
+
+    // Test 3: a load of an invalid name can be removed while it runs
+    {
+        index.begin_load(1, "\xFF");
+        EXPECT_TRUE(index.remove_scene("\xFF").empty());
+    }
+}
+
+#ifdef __linux__
+// Other filesystems refuse such names, or store them as UTF-16
+TEST_F(CacheIndexTests, ScanSkipsNamesThatAreNotUtf8)
+{
+    const auto scene = m_root / "bytes";
+    std::filesystem::create_directories(scene / "\xFF");
+    test_audio_files::create_wav_file(scene / "good.wav", 1000);
+    test_audio_files::create_wav_file(scene / "bad\xFF.wav", 1000);
+    test_audio_files::create_wav_file(scene / "\xFF" / "inside.wav", 1000);
+
+    auto keys = cache_index::scan_scene(m_root, "bytes");
+
+    ASSERT_TRUE(keys);
+    EXPECT_EQ(*keys, std::vector<std::string>{key("bytes/good.wav")});
+}
+#endif

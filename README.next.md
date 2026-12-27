@@ -67,8 +67,13 @@ your_game/
             └── menu_ambient.ogg
 ```
 
-Note: A relative audio path resolves from the working directory, so make sure the audio directory is there at runtime
-(copy it to your build directory during the build process).
+A relative audio path resolves from the executable's folder (web: the working directory). \
+Copy the audio directory next to your executable during the build.
+
+Scene, file and subfolder names are UTF-8. \
+MSVC needs `/utf-8` for non-English names in code. \
+Pass a non-English audio directory as `u8"..."`, `L"..."` or a `std::filesystem::path`, because a narrow string is read
+in the code page on MSVC and as UTF-8 on MinGW.
 
 ### 3. Use in your application
 
@@ -76,7 +81,7 @@ Note: A relative audio path resolves from the working directory, so make sure th
 #include <soundcoe.hpp>
 
 int main() {
-    if (!soundcoe::initialize("./audio") || !soundcoe::load_scene("menu"))  // relative to working directory
+    if (!soundcoe::initialize("./audio") || !soundcoe::load_scene("menu"))  // relative to the executable
         return 1;
 
     auto click = soundcoe::play_sound("ui_click.wav");
@@ -120,7 +125,7 @@ if (!click) {
 ### Initialization
 ```cpp
 auto result = soundcoe::initialize(
-    "./audio",        // Audio root directory (relative to working directory)
+    "./audio",        // Audio root directory (relative to the executable)
     64,              // Max sources (default: 64)
     soundcoe::UNLIMITED_CACHE, // Cache size MB (default: unlimited, cap it once you've profiled real usage)
     "sfx",           // Sound subdirectory inside each scene/general (default: "sfx")

@@ -1,9 +1,12 @@
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/resources/audio_data.hpp>
+#include <soundcoe/utils/paths.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -355,6 +358,68 @@ TEST_F(AudioDataTests, LoadFromFile)
 
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::filesystem_error);
+    }
+#endif
+}
+
+TEST_F(AudioDataTests, FilePaths)
+{
+    // Test 1: a file with a non-English name loads, and errors show it in UTF-8
+    {
+        const auto filename = wav_dir() / u8"\u97f3_\u0437\u0432\u0443\u043a.wav";
+        test_audio_files::create_wav_file(filename);
+
+        auto r = audio_data::load_from_file(filename);
+        ASSERT_TRUE(r);
+        EXPECT_EQ(r->get_source_format(), audio_format::wav);
+
+        std::ofstream(filename) << "Not audio";
+        auto failed = audio_data::load_from_file(filename);
+        ASSERT_FALSE(failed);
+        EXPECT_NE(failed.error().message.find(path_text(filename)), std::string::npos);
+    }
+
+    // Test 2: an empty file is unsupported
+    {
+        const auto filename = wav_dir() / "empty.wav";
+        std::ofstream(filename).close();
+
+        auto r = audio_data::load_from_file(filename);
+
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::unsupported_format);
+    }
+
+#ifdef __linux__
+    // Test 3: a file over the size limit is refused before it is read (sparse on Linux)
+    {
+        const auto filename = wav_dir() / "huge.wav";
+        test_audio_files::create_wav_file(filename);
+        std::filesystem::resize_file(filename, std::uintmax_t{std::numeric_limits<int>::max()} + 1);
+
+        auto r = audio_data::load_from_file(filename);
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::audio_decode_failure);
+        EXPECT_EQ(audio_data::detect_format(filename), audio_format::unsupported);
+
+        std::filesystem::remove(filename);
+    }
+
+    // Test 4: a file that can't be read gives a filesystem error
+    {
+        const auto filename = wav_dir() / "locked.wav";
+        test_audio_files::create_wav_file(filename);
+        std::filesystem::permissions(filename, std::filesystem::perms::none);
+
+        // Root reads it anyway
+        if (!std::ifstream(filename))
+        {
+            auto r = audio_data::load_from_file(filename);
+            ASSERT_FALSE(r);
+            EXPECT_EQ(r.error().code, error_code::filesystem_error);
+        }
+
+        std::filesystem::remove(filename);
     }
 #endif
 }

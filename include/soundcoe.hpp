@@ -35,12 +35,15 @@ namespace soundcoe
     /**
      * Starts soundcoe and loads the optional "general" folder under audio_root_directory, for audio that stays loaded
      * until shutdown(). Call this before anything else, and call shutdown() before initializing again. A relative
-     * audio_root_directory resolves from the working directory. sound_subdir and music_subdir are the folder names for
-     * sound effects and music inside "general" and each scene folder. max_sources is how many sound effects and music
-     * tracks can play at once. max_cache_size_mb is the size limit in MB for the cache of loaded audio, UNLIMITED_CACHE
-     * removes the limit.
-     * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
-     * resource_exhausted (the audio thread can't start), OpenAL error.
+     * audio_root_directory resolves from the executable's folder (web and Android: the working directory). sound_subdir
+     * and music_subdir are the folder names for sound effects and music inside "general" and each scene folder.
+     * max_sources is how many sound effects and music tracks can play at once. max_cache_size_mb is the size limit in
+     * MB for the cache of loaded audio, UNLIMITED_CACHE removes the limit.
+     * Scene, file and subfolder names are UTF-8, so MSVC needs /utf-8 for non-English names in code. Pass a
+     * non-English audio_root_directory as u8"...", L"..." or a std::filesystem::path, because a narrow string is read
+     * in the code page on MSVC and as UTF-8 on MinGW.
+     * Errors: already_initialized, invalid_argument (empty directory, or a directory or subfolder name that isn't valid
+     * Unicode), directory_not_found, filesystem_error, resource_exhausted (the audio thread can't start), OpenAL error.
      */
     [[nodiscard]] std::expected<void, error> initialize(const std::filesystem::path &audio_root_directory,
                                                         std::size_t max_sources = 64,
@@ -52,9 +55,9 @@ namespace soundcoe
     /**
      * Starts soundcoe with the settings from an init_config and loads the optional "general" folder under its
      * audio_root_directory, for audio that stays loaded until shutdown(). Call this before anything else, and call
-     * shutdown() before initializing again.
-     * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
-     * resource_exhausted (the audio thread can't start), OpenAL error.
+     * shutdown() before initializing again. Paths and names work as in the other initialize().
+     * Errors: already_initialized, invalid_argument (empty directory, or a directory or subfolder name that isn't valid
+     * Unicode), directory_not_found, filesystem_error, resource_exhausted (the audio thread can't start), OpenAL error.
      */
     [[nodiscard]] std::expected<void, error> initialize(const init_config &config);
 
@@ -74,7 +77,7 @@ namespace soundcoe
      * doesn't fail the call. A folder with no audio files counts as loaded. Loading a loaded scene again does nothing.
      * If unload_scene() is called for the scene during the load, the load stops early and succeeds, and the scene isn't
      * loaded.
-     * Errors: not_initialized, invalid_argument (empty name), directory_not_found, filesystem_error.
+     * Errors: not_initialized, invalid_argument (empty name or not UTF-8), directory_not_found, filesystem_error.
      */
     [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);
 
@@ -99,8 +102,8 @@ namespace soundcoe
      * listener. When max_sources (set in initialize()) are all in use, the lowest priority sound effect or music track
      * is stopped to make room, and its handle becomes invalid shortly after. If all of them have a higher priority, or
      * OpenAL fails, the new one doesn't play and its own handle becomes invalid shortly after.
-     * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
-     * resource_exhausted (no room in the cache).
+     * Errors: not_initialized, invalid_argument (filename not UTF-8), file_not_found, unsupported_format,
+     * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<sound_handle, error> play_sound(const std::string &filename,
                                                                 float volume = 1.0f,
@@ -114,8 +117,8 @@ namespace soundcoe
      * priority sound effect or music track is stopped to make room, and its handle becomes invalid shortly after. If
      * all of them have a higher priority, or OpenAL fails, the new one doesn't play and its own handle becomes invalid
      * shortly after.
-     * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
-     * resource_exhausted (no room in the cache).
+     * Errors: not_initialized, invalid_argument (filename not UTF-8), file_not_found, unsupported_format,
+     * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<sound_handle, error> play_sound3d(const std::string &filename,
                                                                   const vec3 &position,
@@ -130,8 +133,8 @@ namespace soundcoe
      * max_sources (set in initialize()) are all in use, the lowest priority sound effect or music track is stopped to
      * make room, and its handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails,
      * the new one doesn't play and its own handle becomes invalid shortly after.
-     * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
-     * resource_exhausted (no room in the cache).
+     * Errors: not_initialized, invalid_argument (filename not UTF-8), file_not_found, unsupported_format,
+     * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<music_handle, error> play_music(const std::string &filename,
                                                                 float volume = 1.0f,
@@ -267,8 +270,8 @@ namespace soundcoe
      * (set in initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room,
      * and its handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one
      * doesn't play and its own handle becomes invalid shortly after.
-     * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
-     * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
+     * Errors: invalid_argument (duration <= 0 or filename not UTF-8), not_initialized, file_not_found,
+     * unsupported_format, audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<sound_handle, error> fade_in_sound(const std::string &filename,
                                                                    float duration,
@@ -283,8 +286,8 @@ namespace soundcoe
      * When max_sources (set in initialize()) are all in use, the lowest priority sound effect or music track is stopped
      * to make room, and its handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL
      * fails, the new one doesn't play and its own handle becomes invalid shortly after.
-     * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
-     * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
+     * Errors: invalid_argument (duration <= 0 or filename not UTF-8), not_initialized, file_not_found,
+     * unsupported_format, audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
     [[nodiscard]] std::expected<music_handle, error> fade_in_music(const std::string &filename,
                                                                    float duration,
