@@ -29,7 +29,7 @@ namespace soundcoe
         }
     } // namespace internal
 
-    std::expected<void, error> initialize(const std::string &audio_root_directory,
+    std::expected<void, error> initialize(const std::filesystem::path &audio_root_directory,
                                           std::size_t max_sources,
                                           std::size_t max_cache_size_mb,
                                           const std::string &sound_subdir,

@@ -1,5 +1,6 @@
 #include <soundcoe/playback/audio_frontend.hpp>
 #include <soundcoe/core/error_handler.hpp>
+#include <soundcoe/utils/paths.hpp>
 #include <soundcoe_config.hpp>
 #include <algorithm>
 #include <chrono>
@@ -51,7 +52,8 @@ namespace soundcoe
                 return {};
             }
 
-            [[nodiscard]] std::expected<std::filesystem::path, error> find_audio_root(const std::string &directory)
+            [[nodiscard]] std::expected<std::filesystem::path, error> find_audio_root(
+                const std::filesystem::path &directory)
             {
                 if (directory.empty())
                     return make_unexpected(error_code::invalid_argument, "initialize",
@@ -60,12 +62,13 @@ namespace soundcoe
                 std::error_code ec;
                 if (!std::filesystem::is_directory(directory, ec))
                     return make_unexpected(error_code::directory_not_found, "initialize",
-                                           "Audio root directory does not exist or is not a directory: " + directory);
+                                           "Audio root directory does not exist or is not a directory: " +
+                                               path_text(directory));
 
                 auto audio_root = std::filesystem::absolute(directory, ec);
                 if (ec)
                     return std::unexpected(
-                        error_handler::make_filesystem_error("audio_frontend::initialize", directory, ec));
+                        error_handler::make_filesystem_error("audio_frontend::initialize", path_text(directory), ec));
                 return audio_root.lexically_normal();
             }
         } // namespace
@@ -452,7 +455,7 @@ namespace soundcoe
             shutdown();
         }
 
-        std::expected<void, error> audio_frontend::initialize(const std::string &audio_root_directory,
+        std::expected<void, error> audio_frontend::initialize(const std::filesystem::path &audio_root_directory,
                                                               std::size_t max_sources,
                                                               std::size_t max_cache_size_mb,
                                                               const std::string &sound_subdir,

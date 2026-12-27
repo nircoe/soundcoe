@@ -5,6 +5,7 @@
 #include <soundcoe/utils/math.hpp>
 #include <cstddef>
 #include <expected>
+#include <filesystem>
 #include <string>
 
 namespace soundcoe
@@ -23,7 +24,7 @@ namespace soundcoe
     // Settings for initialize(), bundled in one struct.
     struct init_config
     {
-        std::string audio_root_directory = "assets/audio";
+        std::filesystem::path audio_root_directory = "assets/audio";
         std::string sound_subdir = "sfx";
         std::string music_subdir = "music";
         std::size_t max_sources = 64;
@@ -41,7 +42,7 @@ namespace soundcoe
      * Errors: already_initialized, invalid_argument (empty directory), directory_not_found, filesystem_error,
      * resource_exhausted (the audio thread can't start), OpenAL error.
      */
-    [[nodiscard]] std::expected<void, error> initialize(const std::string &audio_root_directory,
+    [[nodiscard]] std::expected<void, error> initialize(const std::filesystem::path &audio_root_directory,
                                                         std::size_t max_sources = 64,
                                                         std::size_t max_cache_size_mb = UNLIMITED_CACHE,
                                                         const std::string &sound_subdir = "sfx",

@@ -196,7 +196,7 @@ namespace soundcoe
             audio_frontend(const audio_frontend &) = delete;
             audio_frontend &operator=(const audio_frontend &) = delete;
 
-            [[nodiscard]] std::expected<void, error> initialize(const std::string &audio_root_directory,
+            [[nodiscard]] std::expected<void, error> initialize(const std::filesystem::path &audio_root_directory,
                                                                 std::size_t max_sources = 64,
                                                                 std::size_t max_cache_size_mb = UNLIMITED_CACHE,
                                                                 const std::string &sound_subdir = "sfx",

@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <thread>
@@ -1383,5 +1384,32 @@ TEST_F(AudioFrontendTests, ShutdownWithQueuedCommands)
         audio_frontend frontend;
         ASSERT_TRUE(frontend.initialize(test_audio_files::s_test_root_dir.string()));
         ASSERT_TRUE(frontend.play_sound("beep.wav", 1.0f, 1.0f, true));
+    }
+}
+
+//==============================================================================
+//      Folders named in other scripts
+//==============================================================================
+
+TEST_F(AudioFrontendTests, LoadsFromAFolderNamedInSeveralScripts)
+{
+    // Japanese, Russian and Hebrew, as escapes so MSVC needs no /utf-8
+    const auto root = test_audio_files::s_test_root_dir / u8"\u97f3_\u0437\u0432\u0443\u043a_\u05e6\u05dc\u05d9\u05dc";
+    const auto directory = root / "general" / "sfx";
+    std::filesystem::create_directories(directory);
+    std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / "beep.wav");
+    std::filesystem::copy_file(test_audio_files::s_formats_dir / "tone.ogg", directory / "tone.ogg");
+    std::filesystem::copy_file(test_audio_files::s_formats_dir / "tone.mp3", directory / "tone.mp3");
+
+    // testcoe doesn't catch exceptions, so one would end the whole run without naming this test
+    std::expected<void, error> initialized;
+    ASSERT_NO_THROW(initialized = m_frontend.initialize(root));
+    ASSERT_TRUE(initialized);
+
+    for (const char *filename : {"beep.wav", "tone.ogg", "tone.mp3"})
+    {
+        std::expected<std::size_t, error> handle;
+        ASSERT_NO_THROW(handle = m_frontend.play_sound(filename)) << filename;
+        EXPECT_TRUE(handle) << filename;
     }
 }
