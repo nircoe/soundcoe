@@ -43,6 +43,8 @@ namespace soundcoe
             [[nodiscard]] std::expected<void, error> set_pitch(float pitch);
             [[nodiscard]] std::expected<void, error> set_position(const vec3 &position);
             [[nodiscard]] std::expected<void, error> set_velocity(const vec3 &velocity);
+            // A relative source's position is measured from the listener.
+            [[nodiscard]] std::expected<void, error> set_relative(bool relative);
             [[nodiscard]] std::expected<void, error> set_looping(bool looping);
             [[nodiscard]] float get_volume() const noexcept;
             [[nodiscard]] float get_pitch() const noexcept;

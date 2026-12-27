@@ -1,7 +1,6 @@
 # soundcoe
 
-C++ audio library for game developers, built on [OpenAL-Soft](https://github.com/kcat/openal-soft). \
-Thread-safe, single include.
+C++ audio library for game developers. Thread-safe, zero-config, single-include design with OpenAL backend.
 
 [![Windows](https://github.com/nircoe/soundcoe/actions/workflows/ci-windows.yml/badge.svg)](https://github.com/nircoe/soundcoe/actions/workflows/ci-windows.yml)
 [![Linux](https://github.com/nircoe/soundcoe/actions/workflows/ci-linux.yml/badge.svg)](https://github.com/nircoe/soundcoe/actions/workflows/ci-linux.yml)
@@ -10,22 +9,28 @@ Thread-safe, single include.
 
 ## Why soundcoe?
 
-- Single `#include <soundcoe.hpp>` with free functions
-- Scenes, fade effects, 3D audio and handle-based control
-- Thread-safe, callable from any thread
-- Playback and fades run on their own audio thread (except on web)
-- Source pooling and buffer caching
+**Simple** - Single `#include <soundcoe.hpp>`, static functions, no setup required  
+**Game-Focused** - Scene management, fade effects, spatial audio, handle-based control  
+**Thread-Safe** - Call from any thread  
+**Performance** - Resource pooling, caching  
+
+```cpp
+soundcoe::initialize("./audio");
+soundcoe::preloadScene("menu");
+
+auto click = soundcoe::playSound("ui_click.wav"); 
+auto music = soundcoe::fadeInMusic("theme.ogg", 2.0f);
+auto explosion = soundcoe::playSound3D("boom.wav", {10.0f, 0.0f, -20.0f});
+```
 
 ## Requirements
 
-- C++23 compiler with `<expected>` (GCC 13+, Clang 17+ with libc++, Apple Clang from Xcode 15+, MSVC 2022 17.3+)
+- C++20 compiler
 - CMake 3.22+
 - Windows, Linux, macOS or WebAssembly (Emscripten)
 
-These are fetched automatically:
-- [OpenAL-Soft](https://github.com/kcat/openal-soft): audio backend (web uses Emscripten's OpenAL)
-- [logcoe](https://github.com/nircoe/logcoe): logging, only with `set(SOUNDCOE_USE_LOGCOE ON)` (off by default)
-- [testcoe](https://github.com/nircoe/testcoe): test framework, only when building the tests
+OpenAL-Soft (and testcoe for tests) are fetched automatically. \
+logcoe is only fetched with `set(SOUNDCOE_USE_LOGCOE ON)` (off by default).
 
 ## Quick Start
 
@@ -42,8 +47,6 @@ FetchContent_MakeAvailable(soundcoe)
 
 target_link_libraries(your_target PRIVATE soundcoe)
 ```
-
-Linking `soundcoe` turns on C++23 for `your_target`, so you don't have to set `CMAKE_CXX_STANDARD` yourself.
 
 ### 2. Set up your audio directory structure
 
@@ -71,50 +74,25 @@ Note: A relative audio path resolves from the working directory, so make sure th
 #include <soundcoe.hpp>
 
 int main() {
-    if (!soundcoe::initialize("./audio") || !soundcoe::load_scene("menu"))  // relative to working directory
-        return 1;
+    soundcoe::initialize("./audio");  // relative to working directory
+    soundcoe::preloadScene("menu");
 
-    auto click = soundcoe::play_sound("ui_click.wav");
-    auto music = soundcoe::play_music("menu_ambient.ogg");
-    if (!click || !music)
-        return 1;
-    if (!soundcoe::fade_out_music(*music, 2.0f))
-        return 1;
+    auto clickHandle = soundcoe::playSound("ui_click.wav");
+    auto musicHandle = soundcoe::playMusic("menu_ambient.ogg");
+    soundcoe::fadeOutMusic(musicHandle, 2.0f);
 
     soundcoe::shutdown();
     return 0;
 }
 ```
 
-On web there is no audio thread, so call `soundcoe::update()` once per frame.
-
 For 3D spatial audio, fade effects and backend configuration, see [Architecture Documentation](docs/ARCHITECTURE.md).
-
-## Error Handling
-
-Functions that can fail return `std::expected<T, soundcoe::error>` (`std::expected<void, soundcoe::error>` when there
-is no value). \
-Check the result before using it. \
-The error has a `code` (a `soundcoe::error_code`) and a `message`. \
-With logging on, errors are also logged once when they happen.
-
-Except on web, `play_*` returns before the sound starts. \
-If it can't start (OpenAL error, or all sources taken by higher priorities), that is logged and the handle becomes
-invalid.
-
-```cpp
-auto click = soundcoe::play_sound("missing.wav");
-if (!click) {
-    if (click.error().code == soundcoe::error_code::file_not_found)
-        std::cerr << click.error().message << '\n';
-}
-```
 
 ## API Reference
 
 ### Initialization
 ```cpp
-auto result = soundcoe::initialize(
+soundcoe::initialize(
     "./audio",        // Audio root directory (relative to working directory)
     64,              // Max sources (default: 64)
     soundcoe::UNLIMITED_CACHE, // Cache size MB (default: unlimited, cap it once you've profiled real usage)
@@ -124,27 +102,24 @@ auto result = soundcoe::initialize(
 );
 ```
 
-Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your
-target platforms.
+Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your target platforms.
 
-On constrained targets, use a lower `max_sources` (default 64) and a real cache limit to save memory.
+On constrained targets, use a lower `maxSources` (default 64) and a real cache limit to save memory.
 
-The full function list is documented in the docstrings of `include/soundcoe.hpp`. \
-When changing scenes, load the next scene before unloading the previous one.
+The full function list is documented in the docstrings of `include/soundcoe.hpp`. When changing scenes, load the next
+scene before unloading the previous one.
 
 ## Supported Audio Formats
 
-WAV, OGG and MP3 (`.wav`, `.ogg`, `.mp3`), mono or stereo.
+WAV, OGG and MP3 (`.wav`, `.ogg`, `.mp3`).
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md): Internal design and implementation details
-- [Contributing](docs/CONTRIBUTING.md): Development setup and contribution guidelines
-- [Roadmap](docs/ROADMAP.md): Implemented and planned features
+- [Architecture](docs/ARCHITECTURE.md) - Internal design and implementation details
+- [Contributing](docs/CONTRIBUTING.md) - Development setup and contribution guidelines
+- [Roadmap](docs/ROADMAP.md) - Implemented and planned features
 
 ## License
 
-MIT License, see [LICENSE](LICENSE) file for details. \
-Third-party dependency licenses (notably
-[OpenAL-Soft](https://github.com/kcat/openal-soft)'s LGPL v2) are documented in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT License - see [LICENSE](LICENSE) file for details. Third-party dependency licenses (notably
+OpenAL-Soft's LGPL v2) are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

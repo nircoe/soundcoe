@@ -3,7 +3,7 @@
 #include <soundcoe_config.hpp>
 #include <format>
 
-#if SOUNDCOE_USE_LOGCOE
+#if SOUNDCOE_LOGGING
     #include <logcoe.hpp>
 #endif
 

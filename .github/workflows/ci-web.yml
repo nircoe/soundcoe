@@ -62,7 +62,7 @@ jobs:
         emcmake cmake .. \
           -G Ninja \
           -DCMAKE_BUILD_TYPE=Release \
-          -DSOUNDCOE_USE_LOGCOE=ON \
+          -DSOUNDCOE_LOGGING=ON \
           -DSOUNDCOE_BUILD_TESTS=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
       shell: bash
 

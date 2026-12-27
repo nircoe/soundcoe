@@ -8,9 +8,8 @@ function(soundcoe_fetch_testcoe)
 
     FetchContent_Declare(
         testcoe
-        GIT_REPOSITORY https://github.com/nircoe/testcoe.git
-        GIT_TAG v0.3.0
-        GIT_SHALLOW TRUE
+        URL https://github.com/nircoe/testcoe/archive/refs/tags/v0.3.0.tar.gz
+        URL_HASH SHA256=5dfc2af4a32ffb2fa42413c457523c144bc81c8e5c38ee54235a0d41e2adc692
     )
     FetchContent_MakeAvailable(testcoe)
 endfunction()

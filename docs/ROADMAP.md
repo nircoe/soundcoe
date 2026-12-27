@@ -13,23 +13,9 @@
 
 ## Future Plans
 
-### High Priority
 - Non-blocking scene loading
 - Audio streaming: Large music files streamed to reduce memory usage
 - Audio effects: Reverb, echo, filtering with real-time processing
-
-### Medium Priority
-- Additional audio format support: FLAC, AAC
-- Multi-listener support: Split-screen gaming with multiple audio perspectives
-
-### Future Considerations
-- Mobile platform support: iOS and Android support
-- Console platform support: PlayStation, Xbox, Nintendo Switch support
-
-## Feature Requests
-
-Have an idea for soundcoe? \
-Please open an issue on GitHub with the "enhancement" label.
 
 ## Versioning
 

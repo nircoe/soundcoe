@@ -35,10 +35,14 @@ if (engine)
 
 ```cpp
 auto battle = soundcoe::fade_in_music("battle_theme.ogg", 3.0f);
-if (battle) {
+
+// Later in the game. A new fade starts from the volume at that moment.
+if (battle)
     static_cast<void>(soundcoe::fade_to_volume_music(*battle, 0.3f, 1.5f));  // Fade to 30% over 1.5 seconds
+
+// When the battle ends
+if (battle)
     static_cast<void>(soundcoe::fade_out_music(*battle, 2.0f));
-}
 ```
 
 ### Master Volume Controls
@@ -129,8 +133,8 @@ State queries answer from the same tables, so right after `pause_sound()`, `is_s
 `play_*`, `fade_in_*` and `load_scene` decode files that aren't cached on the calling thread before they return.
 
 The audio thread runs commands in the order they were posted. \
-While something is playing or fading, it also runs a step about every 10 ms, which advances the fades and copies the
-real playback states back to the frontend.
+While something is playing or fading (a paused fade doesn't count), it also runs a step about every 10 ms, which
+advances the fades and copies the real playback states back to the frontend.
 
 Some failures show up only after the call returned. \
 A sound that can't start (OpenAL error, or every source outranks it) is logged and its handle becomes invalid. \
@@ -253,7 +257,7 @@ The two options cannot both be ON.
 
 ## Error Handling
 
-Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_USE_LOGCOE`, off by default). \
+Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_LOGGING`, off by default). \
 Messages are prefixed `Class::method`.
 
 Fallible functions return `std::expected<T, error>`. \

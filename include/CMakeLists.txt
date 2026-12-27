@@ -13,5 +13,5 @@ target_compile_features(soundcoe_headers
 
 target_link_libraries(soundcoe_headers
     INTERFACE
-        $<$<BOOL:${SOUNDCOE_USE_LOGCOE}>:logcoe>
+        $<$<BOOL:${SOUNDCOE_LOGGING}>:logcoe>
 )

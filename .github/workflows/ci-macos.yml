@@ -22,7 +22,7 @@ jobs:
             cmake-options: >-
               -DCMAKE_BUILD_TYPE=Release
               -DSOUNDCOE_BUILD_TESTS=ON
-              -DSOUNDCOE_USE_LOGCOE=ON
+              -DSOUNDCOE_LOGGING=ON
               -DCMAKE_C_COMPILER_LAUNCHER=ccache
               -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
@@ -37,7 +37,7 @@ jobs:
       with:
         key: ccache-${{ runner.os }}-${{ matrix.compiler }}-${{
           hashFiles('cmake/openal_soft.cmake', 'cmake/logcoe.cmake', 'cmake/testcoe.cmake', 'tests/CMakeLists.txt') }}
-        restore-keys: ccache-${{ runner.os }}-${{ matrix.compiler }}-
+        restore-keys: ccache-${{ runner.os }}-${{ matrix.compiler }}
 
     - name: Configure CMake
       run: |

@@ -94,10 +94,10 @@ namespace soundcoe
     void update();
 
     /**
-     * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene. When max_sources (set in
-     * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room, and its
-     * handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't
-     * play and its own handle becomes invalid shortly after.
+     * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene. The sound plays at the
+     * listener. When max_sources (set in initialize()) are all in use, the lowest priority sound effect or music track
+     * is stopped to make room, and its handle becomes invalid shortly after. If all of them have a higher priority, or
+     * OpenAL fails, the new one doesn't play and its own handle becomes invalid shortly after.
      * Errors: not_initialized, file_not_found, unsupported_format, audio_decode_failure, filesystem_error,
      * resource_exhausted (no room in the cache).
      */
@@ -138,19 +138,19 @@ namespace soundcoe
                                                                 bool loop = true,
                                                                 sound_priority priority = sound_priority::critical);
 
-    // Pauses a sound effect. Errors: invalid_handle.
+    // Pauses a sound effect. A running fade freezes until it's resumed. Errors: invalid_handle.
     [[nodiscard]] std::expected<void, error> pause_sound(sound_handle handle);
 
-    // Pauses a music track. Errors: invalid_handle.
+    // Pauses a music track. A running fade freezes until it's resumed. Errors: invalid_handle.
     [[nodiscard]] std::expected<void, error> pause_music(music_handle handle);
 
-    // Pauses all sound effects.
+    // Pauses all sound effects. Their fades freeze until resumed.
     void pause_all_sounds();
 
-    // Pauses all music tracks.
+    // Pauses all music tracks. Their fades freeze until resumed.
     void pause_all_music();
 
-    // Pauses all sound effects and music tracks.
+    // Pauses all sound effects and music tracks. Their fades freeze until resumed.
     void pause_all();
 
     /**
@@ -224,13 +224,14 @@ namespace soundcoe
     [[nodiscard]] std::expected<void, error> set_music_pitch(music_handle handle, float pitch);
 
     /**
-     * Sets a sound effect's position in the world.
+     * Sets a sound effect's position in the world. A sound started without a position becomes 3D.
      * Errors: invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_sound_position(sound_handle handle, const vec3 &position);
 
     /**
-     * Sets a sound effect's velocity, used for the doppler effect.
+     * Sets a sound effect's velocity, used for the doppler effect. It has no effect on a sound started without a
+     * position until one is set.
      * Errors: invalid_handle.
      */
     [[nodiscard]] std::expected<void, error> set_sound_velocity(sound_handle handle, const vec3 &velocity);
@@ -261,10 +262,10 @@ namespace soundcoe
 
     /**
      * Plays a sound effect from the sound_subdir folder of "general" or a loaded scene and fades it in from silence to
-     * volume over duration seconds. On web the fade advances in update(). When max_sources (set in initialize()) are
-     * all in use, the lowest priority sound effect or music track is stopped to make room, and its handle becomes
-     * invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't play and its
-     * own handle becomes invalid shortly after.
+     * volume over duration seconds. On web the fade advances in update(). Pausing freezes the fade. When max_sources
+     * (set in initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room,
+     * and its handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one
+     * doesn't play and its own handle becomes invalid shortly after.
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
      * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
@@ -277,10 +278,10 @@ namespace soundcoe
 
     /**
      * Plays a music track from the music_subdir folder of "general" or a loaded scene and fades it in from silence to
-     * volume over duration seconds. Loops by default. On web the fade advances in update(). When max_sources (set in
-     * initialize()) are all in use, the lowest priority sound effect or music track is stopped to make room, and its
-     * handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL fails, the new one doesn't
-     * play and its own handle becomes invalid shortly after.
+     * volume over duration seconds. Loops by default. On web the fade advances in update(). Pausing freezes the fade.
+     * When max_sources (set in initialize()) are all in use, the lowest priority sound effect or music track is stopped
+     * to make room, and its handle becomes invalid shortly after. If all of them have a higher priority, or OpenAL
+     * fails, the new one doesn't play and its own handle becomes invalid shortly after.
      * Errors: invalid_argument (duration <= 0), not_initialized, file_not_found, unsupported_format,
      * audio_decode_failure, filesystem_error, resource_exhausted (no room in the cache).
      */
@@ -292,22 +293,22 @@ namespace soundcoe
                                                                    sound_priority priority = sound_priority::critical);
 
     /**
-     * Fades a sound effect to silence over duration seconds, then stops it. On web the fade advances in update(). The
-     * handle can't be used once it ends.
+     * Fades a sound effect to silence over duration seconds, then stops it. On web the fade advances in update().
+     * Pausing freezes the fade. The handle can't be used once it ends.
      * Errors: invalid_handle, invalid_argument (duration <= 0), invalid_state (paused or stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_out_sound(sound_handle handle, float duration);
 
     /**
-     * Fades a music track to silence over duration seconds, then stops it. On web the fade advances in update(). The
-     * handle can't be used once it ends.
+     * Fades a music track to silence over duration seconds, then stops it. On web the fade advances in update().
+     * Pausing freezes the fade. The handle can't be used once it ends.
      * Errors: invalid_handle, invalid_argument (duration <= 0), invalid_state (paused or stopped).
      */
     [[nodiscard]] std::expected<void, error> fade_out_music(music_handle handle, float duration);
 
     /**
-     * Fades a sound effect from its current volume to target_volume over duration seconds. On web the fade
-     * advances in update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
+     * Fades a sound effect from its current volume to target_volume over duration seconds. On web the fade advances in
+     * update(). Pausing freezes the fade. A target_volume of 0 stops it, and the handle can't be used afterwards.
      * Errors: invalid_handle, invalid_argument (duration <= 0 or target_volume < 0), invalid_state (paused or
      * stopped).
      */
@@ -316,8 +317,8 @@ namespace soundcoe
                                                                   float duration);
 
     /**
-     * Fades a music track from its current volume to target_volume over duration seconds. On web the fade
-     * advances in update(). A target_volume of 0 stops it, and the handle can't be used afterwards.
+     * Fades a music track from its current volume to target_volume over duration seconds. On web the fade advances in
+     * update(). Pausing freezes the fade. A target_volume of 0 stops it, and the handle can't be used afterwards.
      * Errors: invalid_handle, invalid_argument (duration <= 0 or target_volume < 0), invalid_state (paused or
      * stopped).
      */
@@ -430,9 +431,9 @@ namespace soundcoe
     // Gets the listener's up direction.
     [[nodiscard]] vec3 get_listener_up();
 
-    /**
-     * Checks that a handle isn't INVALID_SOUND_HANDLE or INVALID_MUSIC_HANDLE. It doesn't check that the audio is still
-     * playing.
-     */
-    [[nodiscard]] bool is_handle_valid(std::size_t handle);
+    // Checks that a handle isn't INVALID_SOUND_HANDLE. It doesn't check that the sound is still playing.
+    [[nodiscard]] bool is_handle_valid(sound_handle handle);
+
+    // Checks that a handle isn't INVALID_MUSIC_HANDLE. It doesn't check that the music is still playing.
+    [[nodiscard]] bool is_handle_valid(music_handle handle);
 } // namespace soundcoe

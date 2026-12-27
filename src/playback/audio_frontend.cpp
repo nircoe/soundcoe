@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#if SOUNDCOE_USE_LOGCOE
+#if SOUNDCOE_LOGGING
     #include <logcoe.hpp>
 #endif
 
@@ -629,20 +629,20 @@ namespace soundcoe
             m_task_thread.run_pending();
         }
 
-        std::expected<sound_handle, error> audio_frontend::play_sound(
+        std::expected<std::size_t, error> audio_frontend::play_sound(
             const std::string &filename, float volume, float pitch, bool loop, sound_priority priority)
         {
             return play(m_sounds, filename, "play_sound", [=, this](std::size_t handle, const std::string &key)
             { static_cast<void>(m_engine.play_sound(handle, key, volume, pitch, loop, priority)); });
         }
 
-        std::expected<sound_handle, error> audio_frontend::play_sound3d(const std::string &filename,
-                                                                        const vec3 &position,
-                                                                        const vec3 &velocity,
-                                                                        float volume,
-                                                                        float pitch,
-                                                                        bool loop,
-                                                                        sound_priority priority)
+        std::expected<std::size_t, error> audio_frontend::play_sound3d(const std::string &filename,
+                                                                       const vec3 &position,
+                                                                       const vec3 &velocity,
+                                                                       float volume,
+                                                                       float pitch,
+                                                                       bool loop,
+                                                                       sound_priority priority)
         {
             return play(m_sounds, filename, "play_sound3d", [=, this](std::size_t handle, const std::string &key) {
                 static_cast<void>(
@@ -650,20 +650,20 @@ namespace soundcoe
             });
         }
 
-        std::expected<music_handle, error> audio_frontend::play_music(
+        std::expected<std::size_t, error> audio_frontend::play_music(
             const std::string &filename, float volume, float pitch, bool loop, sound_priority priority)
         {
             return play(m_music, filename, "play_music", [=, this](std::size_t handle, const std::string &key)
             { static_cast<void>(m_engine.play_music(handle, key, volume, pitch, loop, priority)); });
         }
 
-        std::expected<void, error> audio_frontend::pause_sound(sound_handle handle)
+        std::expected<void, error> audio_frontend::pause_sound(std::size_t handle)
         {
             return pause(m_sounds, handle, "pause_sound",
                          [this, handle]() { static_cast<void>(m_engine.pause_sound(handle)); });
         }
 
-        std::expected<void, error> audio_frontend::pause_music(music_handle handle)
+        std::expected<void, error> audio_frontend::pause_music(std::size_t handle)
         {
             return pause(m_music, handle, "pause_music",
                          [this, handle]() { static_cast<void>(m_engine.pause_music(handle)); });
@@ -686,13 +686,13 @@ namespace soundcoe
                        [this]() { m_engine.pause_all(); });
         }
 
-        std::expected<void, error> audio_frontend::resume_sound(sound_handle handle)
+        std::expected<void, error> audio_frontend::resume_sound(std::size_t handle)
         {
             return resume(m_sounds, handle, "resume_sound",
                           [this, handle]() { static_cast<void>(m_engine.resume_sound(handle)); });
         }
 
-        std::expected<void, error> audio_frontend::resume_music(music_handle handle)
+        std::expected<void, error> audio_frontend::resume_music(std::size_t handle)
         {
             return resume(m_music, handle, "resume_music",
                           [this, handle]() { static_cast<void>(m_engine.resume_music(handle)); });
@@ -716,13 +716,13 @@ namespace soundcoe
                        [this]() { m_engine.resume_all(); });
         }
 
-        std::expected<void, error> audio_frontend::stop_sound(sound_handle handle)
+        std::expected<void, error> audio_frontend::stop_sound(std::size_t handle)
         {
             return stop(m_sounds, handle, "stop_sound",
                         [this, handle]() { static_cast<void>(m_engine.stop_sound(handle)); });
         }
 
-        std::expected<void, error> audio_frontend::stop_music(music_handle handle)
+        std::expected<void, error> audio_frontend::stop_music(std::size_t handle)
         {
             return stop(m_music, handle, "stop_music",
                         [this, handle]() { static_cast<void>(m_engine.stop_music(handle)); });
@@ -743,68 +743,68 @@ namespace soundcoe
             stop_all({&m_sounds, &m_music}, [this]() { m_engine.stop_all(); });
         }
 
-        std::expected<void, error> audio_frontend::set_sound_volume(sound_handle handle, float volume)
+        std::expected<void, error> audio_frontend::set_sound_volume(std::size_t handle, float volume)
         {
             return set_volume(m_sounds, handle, volume, "set_sound_volume", [this, handle, volume]()
             { static_cast<void>(m_engine.set_sound_volume(handle, volume)); });
         }
 
-        std::expected<void, error> audio_frontend::set_music_volume(music_handle handle, float volume)
+        std::expected<void, error> audio_frontend::set_music_volume(std::size_t handle, float volume)
         {
             return set_volume(m_music, handle, volume, "set_music_volume", [this, handle, volume]()
             { static_cast<void>(m_engine.set_music_volume(handle, volume)); });
         }
 
-        std::expected<void, error> audio_frontend::set_sound_pitch(sound_handle handle, float pitch)
+        std::expected<void, error> audio_frontend::set_sound_pitch(std::size_t handle, float pitch)
         {
             return set_pitch(m_sounds, handle, pitch, "set_sound_pitch",
                              [this, handle, pitch]() { static_cast<void>(m_engine.set_sound_pitch(handle, pitch)); });
         }
 
-        std::expected<void, error> audio_frontend::set_music_pitch(music_handle handle, float pitch)
+        std::expected<void, error> audio_frontend::set_music_pitch(std::size_t handle, float pitch)
         {
             return set_pitch(m_music, handle, pitch, "set_music_pitch",
                              [this, handle, pitch]() { static_cast<void>(m_engine.set_music_pitch(handle, pitch)); });
         }
 
-        std::expected<void, error> audio_frontend::set_sound_position(sound_handle handle, const vec3 &position)
+        std::expected<void, error> audio_frontend::set_sound_position(std::size_t handle, const vec3 &position)
         {
             return control(m_sounds, handle, "set_sound_position", accept_any, [this, handle, position]()
             { static_cast<void>(m_engine.set_sound_position(handle, position)); });
         }
 
-        std::expected<void, error> audio_frontend::set_sound_velocity(sound_handle handle, const vec3 &velocity)
+        std::expected<void, error> audio_frontend::set_sound_velocity(std::size_t handle, const vec3 &velocity)
         {
             return control(m_sounds, handle, "set_sound_velocity", accept_any, [this, handle, velocity]()
             { static_cast<void>(m_engine.set_sound_velocity(handle, velocity)); });
         }
 
-        std::expected<bool, error> audio_frontend::is_sound_playing(sound_handle handle)
+        std::expected<bool, error> audio_frontend::is_sound_playing(std::size_t handle)
         {
             return is_in_state(m_sounds, handle, sound_state::playing, "is_sound_playing");
         }
 
-        std::expected<bool, error> audio_frontend::is_music_playing(music_handle handle)
+        std::expected<bool, error> audio_frontend::is_music_playing(std::size_t handle)
         {
             return is_in_state(m_music, handle, sound_state::playing, "is_music_playing");
         }
 
-        std::expected<bool, error> audio_frontend::is_sound_paused(sound_handle handle)
+        std::expected<bool, error> audio_frontend::is_sound_paused(std::size_t handle)
         {
             return is_in_state(m_sounds, handle, sound_state::paused, "is_sound_paused");
         }
 
-        std::expected<bool, error> audio_frontend::is_music_paused(music_handle handle)
+        std::expected<bool, error> audio_frontend::is_music_paused(std::size_t handle)
         {
             return is_in_state(m_music, handle, sound_state::paused, "is_music_paused");
         }
 
-        std::expected<bool, error> audio_frontend::is_sound_stopped(sound_handle handle)
+        std::expected<bool, error> audio_frontend::is_sound_stopped(std::size_t handle)
         {
             return is_in_state(m_sounds, handle, sound_state::stopped, "is_sound_stopped");
         }
 
-        std::expected<bool, error> audio_frontend::is_music_stopped(music_handle handle)
+        std::expected<bool, error> audio_frontend::is_music_stopped(std::size_t handle)
         {
             return is_in_state(m_music, handle, sound_state::stopped, "is_music_stopped");
         }
@@ -823,7 +823,7 @@ namespace soundcoe
             return m_music.m_entries.size();
         }
 
-        std::expected<sound_handle, error> audio_frontend::fade_in_sound(
+        std::expected<std::size_t, error> audio_frontend::fade_in_sound(
             const std::string &filename, float duration, float volume, float pitch, bool loop, sound_priority priority)
         {
             if (duration <= 0.0f) return bad_duration("fade_in_sound");
@@ -832,7 +832,7 @@ namespace soundcoe
             { static_cast<void>(m_engine.fade_in_sound(handle, key, duration, volume, pitch, loop, priority)); });
         }
 
-        std::expected<music_handle, error> audio_frontend::fade_in_music(
+        std::expected<std::size_t, error> audio_frontend::fade_in_music(
             const std::string &filename, float duration, float volume, float pitch, bool loop, sound_priority priority)
         {
             if (duration <= 0.0f) return bad_duration("fade_in_music");
@@ -841,19 +841,19 @@ namespace soundcoe
             { static_cast<void>(m_engine.fade_in_music(handle, key, duration, volume, pitch, loop, priority)); });
         }
 
-        std::expected<void, error> audio_frontend::fade_out_sound(sound_handle handle, float duration)
+        std::expected<void, error> audio_frontend::fade_out_sound(std::size_t handle, float duration)
         {
             return fade_to_volume(m_sounds, handle, 0.0f, duration, "fade_out_sound", [this, handle, duration]()
             { static_cast<void>(m_engine.fade_out_sound(handle, duration)); });
         }
 
-        std::expected<void, error> audio_frontend::fade_out_music(music_handle handle, float duration)
+        std::expected<void, error> audio_frontend::fade_out_music(std::size_t handle, float duration)
         {
             return fade_to_volume(m_music, handle, 0.0f, duration, "fade_out_music", [this, handle, duration]()
             { static_cast<void>(m_engine.fade_out_music(handle, duration)); });
         }
 
-        std::expected<void, error> audio_frontend::fade_to_volume_sound(sound_handle handle,
+        std::expected<void, error> audio_frontend::fade_to_volume_sound(std::size_t handle,
                                                                         float target_volume,
                                                                         float duration)
         {
@@ -862,7 +862,7 @@ namespace soundcoe
             { static_cast<void>(m_engine.fade_to_volume_sound(handle, target_volume, duration)); });
         }
 
-        std::expected<void, error> audio_frontend::fade_to_volume_music(music_handle handle,
+        std::expected<void, error> audio_frontend::fade_to_volume_music(std::size_t handle,
                                                                         float target_volume,
                                                                         float duration)
         {
@@ -1061,11 +1061,6 @@ namespace soundcoe
             std::scoped_lock lock(m_state_mutex);
 
             return m_listener.m_up;
-        }
-
-        bool audio_frontend::is_handle_valid(std::size_t handle)
-        {
-            return handle != INVALID_SOUND_HANDLE;
         }
     } // namespace internal
 } // namespace soundcoe

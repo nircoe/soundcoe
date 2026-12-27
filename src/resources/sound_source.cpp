@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-#if SOUNDCOE_USE_LOGCOE
+#if SOUNDCOE_LOGGING
     #include <logcoe.hpp>
 #endif
 
@@ -224,6 +224,14 @@ namespace soundcoe
 
             m_velocity = velocity;
             return {};
+        }
+
+        std::expected<void, error> sound_source::set_relative(bool relative)
+        {
+            if (!m_created) return not_created("set_relative");
+
+            alSourcei(m_source_id, AL_SOURCE_RELATIVE, relative ? AL_TRUE : AL_FALSE);
+            return error_handler::check_openal_error("Set Relative");
         }
 
         std::expected<void, error> sound_source::set_looping(bool looping)
