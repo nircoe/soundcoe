@@ -2,7 +2,9 @@
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/utils/paths.hpp>
 #include <gtest/gtest.h>
+#include <utils/test_audio_bytes.hpp>
 #include <utils/test_audio_files.hpp>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -21,6 +23,44 @@ namespace
         std::filesystem::path dir = test_audio_files::s_test_root_dir / "audio_data";
         std::filesystem::create_directories(dir);
         return dir;
+    }
+
+    // OGG_TONE with a comment too big for one page, so the first comment page ends no packet.
+    // The page checksums are left stale, the decoder doesn't check them.
+    std::string ogg_with_large_comment()
+    {
+        constexpr std::size_t HEADER_SIZE = 27;
+        constexpr std::size_t COMMENT_LENGTH = 70000; // 0x011170
+        const std::string tone(OGG_TONE.begin(), OGG_TONE.end());
+        const std::size_t page = tone.find("OggS", 4);
+        const std::string table = tone.substr(page + HEADER_SIZE, static_cast<unsigned char>(tone[page + 26]));
+
+        std::size_t old_comment_size = 0;
+        std::size_t old_comment_segments = 0;
+        unsigned char segment = 255;
+        while (segment == 255)
+        {
+            segment = static_cast<unsigned char>(table[old_comment_segments++]);
+            old_comment_size += segment;
+        }
+
+        // No vendor string and one comment
+        std::string comment("\x03vorbis\0\0\0\0\x01\0\0\0\x70\x11\x01\0", 19);
+        comment += std::string(COMMENT_LENGTH, 'a') + '\x01';
+        const std::string lacing = std::string(comment.size() / 255, '\xFF') + static_cast<char>(comment.size() % 255);
+
+        std::string first = tone.substr(page, HEADER_SIZE);
+        first.replace(6, 8, 8, '\xFF'); // no packet ends here
+        first[26] = '\xFF';
+
+        std::string second = tone.substr(page, HEADER_SIZE);
+        second[5] = 1; // continues a packet
+        const std::string second_table = lacing.substr(255) + table.substr(old_comment_segments);
+        second[26] = static_cast<char>(second_table.size());
+
+        return tone.substr(0, page) + first + lacing.substr(0, 255) + comment.substr(0, 255 * 255) + second +
+               second_table + comment.substr(255 * 255) +
+               tone.substr(page + HEADER_SIZE + table.size() + old_comment_size);
     }
 } // namespace
 
@@ -165,12 +205,22 @@ TEST_F(AudioDataTests, WavFormats)
         EXPECT_EQ(r->get_sample_rate(), 44100);
     }
 
-    // Test 5: a wav cut short after its header opens fine but fails to decode
+    // Test 5: a wav cut short after its header keeps the frames that are there
     {
         std::string filename = (wav_dir() / "truncated.wav").string();
         test_audio_files::create_wav_file(filename, 1000, 1, 16);
         std::filesystem::resize_file(filename, 100);
         auto r = audio_data::load_from_wav(filename);
+        ASSERT_TRUE(r);
+        EXPECT_EQ(r->get_pcm_data_size(), 56);
+    }
+
+    // Test 6: a wav cut right after its header has no audio to play
+    {
+        std::string filename = (wav_dir() / "header_only.wav").string();
+        test_audio_files::create_wav_file(filename, 1000, 1, 16);
+        std::filesystem::resize_file(filename, 44);
+        auto r = audio_data::load_from_file(filename);
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::audio_decode_failure);
     }
@@ -300,6 +350,74 @@ TEST_F(AudioDataTests, MoveSemantics)
         ASSERT_TRUE(r);
         audio_data moved(std::move(*r));
         EXPECT_TRUE(moved.is_valid());
+    }
+}
+
+//==============================================================================
+//                  AudioDataTests - unusual but valid OGG files
+//==============================================================================
+
+TEST_F(AudioDataTests, OggDetection)
+{
+    const std::string tone(OGG_TONE.begin(), OGG_TONE.end());
+    auto expected = audio_data::load_from_file(test_audio_files::s_formats_dir / "tone.ogg");
+    ASSERT_TRUE(expected);
+
+    // Test 1: tags over 64 KB, as with embedded cover art
+    {
+        const auto filename = wav_dir() / "large_comment.ogg";
+        std::ofstream(filename, std::ios::binary) << ogg_with_large_comment();
+
+        auto r = audio_data::load_from_file(filename);
+        ASSERT_TRUE(r);
+        EXPECT_EQ(r->get_source_format(), audio_format::ogg);
+        EXPECT_EQ(r->get_pcm_data_size(), expected->get_pcm_data_size());
+    }
+
+    // Test 2: bytes that look like MP3 frames don't turn an OGG into an MP3
+    {
+        const std::string frame = std::string("\xFF\xFB\x90\0", 4) + std::string(413, '\0');
+        const auto filename = wav_dir() / "mp3_like_bytes.ogg";
+        std::ofstream(filename, std::ios::binary) << tone << frame << frame << std::string(8, '\0');
+
+        EXPECT_EQ(audio_data::detect_format(filename), audio_format::ogg);
+    }
+}
+
+//==============================================================================
+//                  AudioDataTests - damaged tags at the file end
+//==============================================================================
+
+TEST_F(AudioDataTests, BadApeTagSize)
+{
+    // The first frame of MP3_TONE states the length, and the decoder would stop there before the end of the file
+    constexpr std::size_t FRAMES_START = 202;
+    constexpr int FRAME_PCM_BYTES = 576 * sizeof(std::int16_t);
+    std::string audio;
+    for (int i = 0; i < 4; ++i)
+        audio.append(MP3_TONE.begin() + FRAMES_START, MP3_TONE.end());
+
+    const auto clean = wav_dir() / "no_length.mp3";
+    std::ofstream(clean, std::ios::binary) << audio;
+    auto expected = audio_data::load_from_file(clean);
+    ASSERT_TRUE(expected);
+
+    // APEv2 keeps the tag size at offset 12 of the footer, offset 24 is reserved
+    for (const std::size_t offset : {std::size_t{12}, std::size_t{24}})
+    {
+        std::string footer(32, '\0');
+        footer.replace(0, 8, "APETAGEX");
+        footer[offset + 3] = '\xF0';
+        const auto filename = wav_dir() / ("bad_ape_" + std::to_string(offset) + ".mp3");
+        std::ofstream(filename, std::ios::binary) << audio << footer;
+
+        // Test 1: the decoder stays inside the file, the junk bytes cost at most the last frame
+        {
+            auto r = audio_data::load_from_file(filename);
+            ASSERT_TRUE(r);
+            EXPECT_EQ(r->get_source_format(), audio_format::mp3);
+            EXPECT_NEAR(r->get_pcm_data_size(), expected->get_pcm_data_size(), FRAME_PCM_BYTES);
+        }
     }
 }
 

@@ -11,11 +11,12 @@
 #include <fstream>
 #include <ios>
 #include <limits>
+#include <memory>
 #include <new>
+#include <span>
 #include <string>
 #include <system_error>
 #include <utility>
-#include <vector>
 
 #if SOUNDCOE_LOGGING
     #include <logcoe.hpp>
@@ -33,8 +34,15 @@ namespace soundcoe
                 undecodable // too big for the decoders, or for memory
             };
 
-            [[nodiscard]] std::expected<std::vector<unsigned char>, read_failure> read_file(
-                const std::filesystem::path &filename)
+            struct file_bytes
+            {
+                std::unique_ptr<unsigned char[]> m_data;
+                std::size_t m_size = 0;
+
+                [[nodiscard]] std::span<const unsigned char> view() const noexcept { return {m_data.get(), m_size}; }
+            };
+
+            [[nodiscard]] std::expected<file_bytes, read_failure> read_file(const std::filesystem::path &filename)
             {
                 std::error_code ec;
                 const std::uintmax_t size = std::filesystem::file_size(filename, ec);
@@ -43,18 +51,15 @@ namespace soundcoe
                 if (size > static_cast<std::uintmax_t>(std::numeric_limits<int>::max()))
                     return std::unexpected(read_failure::undecodable);
 
-                std::vector<unsigned char> bytes;
-                try
-                {
-                    bytes.resize(static_cast<std::size_t>(size));
-                }
-                catch (const std::bad_alloc &)
-                {
-                    return std::unexpected(read_failure::undecodable);
-                }
+                // Web builds don't catch exceptions by default, so running out of memory must not throw
+                file_bytes bytes;
+                bytes.m_size = static_cast<std::size_t>(size);
+                bytes.m_data.reset(new (std::nothrow) unsigned char[bytes.m_size]);
+                if (!bytes.m_data) return std::unexpected(read_failure::undecodable);
 
                 std::ifstream file(filename, std::ios::binary);
-                if (!file.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+                if (!file.read(reinterpret_cast<char *>(bytes.m_data.get()),
+                               static_cast<std::streamsize>(bytes.m_size)))
                     return std::unexpected(read_failure::unreadable);
                 return bytes;
             }
@@ -171,14 +176,14 @@ namespace soundcoe
 
             auto data = [&]() -> std::expected<audio_data, error>
             {
-                switch (detect_bytes_format(*bytes))
+                switch (detect_bytes_format(bytes->view()))
                 {
                     case audio_format::wav:
-                        return decode_wav(*bytes, filename);
+                        return decode_wav(bytes->view(), filename);
                     case audio_format::mp3:
-                        return decode_mp3(*bytes, filename);
+                        return decode_mp3(bytes->view(), filename);
                     case audio_format::ogg:
-                        return decode_ogg(*bytes, filename);
+                        return decode_ogg(bytes->view(), filename);
                     case audio_format::unsupported:
                         return std::unexpected(
                             error_handler::make_error(error_code::unsupported_format,
@@ -200,7 +205,7 @@ namespace soundcoe
             if (!bytes)
                 return std::unexpected(error_handler::make_audio_decode_error(path_text(filename), audio_format::wav,
                                                                               audio_decoder_operation::decode_audio));
-            return decode_wav(*bytes, filename);
+            return decode_wav(bytes->view(), filename);
         }
 
         std::expected<audio_data, error> audio_data::load_from_ogg(const std::filesystem::path &filename)
@@ -209,7 +214,7 @@ namespace soundcoe
             if (!bytes)
                 return std::unexpected(error_handler::make_audio_decode_error(path_text(filename), audio_format::ogg,
                                                                               audio_decoder_operation::decode_audio));
-            return decode_ogg(*bytes, filename);
+            return decode_ogg(bytes->view(), filename);
         }
 
         std::expected<audio_data, error> audio_data::load_from_mp3(const std::filesystem::path &filename)
@@ -218,7 +223,7 @@ namespace soundcoe
             if (!bytes)
                 return std::unexpected(error_handler::make_audio_decode_error(path_text(filename), audio_format::mp3,
                                                                               audio_decoder_operation::decode_audio));
-            return decode_mp3(*bytes, filename);
+            return decode_mp3(bytes->view(), filename);
         }
 
         std::expected<audio_data, error> audio_data::decode_wav(std::span<const unsigned char> bytes,
@@ -229,9 +234,13 @@ namespace soundcoe
 
             drwav_int16 *pcm_data = drwav_open_memory_and_read_pcm_frames_s16(
                 bytes.data(), bytes.size(), &channels, &sample_rate, &total_frame_count, nullptr);
-            if (!pcm_data)
+            // A file cut right after its header opens with no frames
+            if (!pcm_data || total_frame_count == 0)
+            {
+                drwav_free(pcm_data, nullptr);
                 return std::unexpected(error_handler::make_audio_decode_error(path_text(filename), audio_format::wav,
                                                                               audio_decoder_operation::decode_audio));
+            }
 
             ALsizei pcm_data_size = static_cast<ALsizei>(total_frame_count * channels * sizeof(drwav_int16));
 
@@ -351,15 +360,16 @@ namespace soundcoe
         audio_format audio_data::detect_bytes_format(std::span<const unsigned char> bytes)
         {
             if (is_valid_wav(bytes)) return audio_format::wav;
-            if (is_valid_mp3(bytes)) return audio_format::mp3;
+            // The MP3 check searches the whole file for a frame, so it goes last
             if (is_valid_ogg(bytes)) return audio_format::ogg;
+            if (is_valid_mp3(bytes)) return audio_format::mp3;
             return audio_format::unsupported;
         }
 
         audio_format audio_data::detect_format(const std::filesystem::path &filename)
         {
             const auto bytes = read_file(filename);
-            return bytes ? detect_bytes_format(*bytes) : audio_format::unsupported;
+            return bytes ? detect_bytes_format(bytes->view()) : audio_format::unsupported;
         }
     } // namespace internal
 } // namespace soundcoe

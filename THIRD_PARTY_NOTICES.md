@@ -16,12 +16,12 @@ The openal-soft source tree also bundles a BSD-3-Clause licensed file, a `LICENS
 
 ## dr_libs
 
-Used for WAV and MP3 decoding (`dr_wav.h` v0.14.0, `dr_mp3.h` v0.7.0). Public Domain or MIT-0,
+Used for WAV and MP3 decoding (`dr_wav.h` v0.14.7, `dr_mp3.h` v0.7.5). Public Domain or MIT-0,
 per its own README. Source: https://github.com/mackron/dr_libs
 
 ## stb
 
-Used for OGG Vorbis decoding (`stb_vorbis.c` v1.22). MIT License or Public Domain, per its own
+Used for OGG Vorbis decoding (`stb_vorbis.c` v1.24). MIT License or Public Domain, per its own
 README. Source: https://github.com/nothings/stb
 
 ## For Downstream Distributors
