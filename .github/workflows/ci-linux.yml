@@ -93,8 +93,7 @@ jobs:
     if: github.event.pull_request.draft == false || github.event_name == 'push'
     permissions:
       contents: read
-    outputs:
-      comment-artifact-id: ${{ steps.comment-upload.outputs.artifact-id }}
+      pull-requests: write
     env:
       ALSOFT_DRIVERS: 'null'
     steps:
@@ -163,39 +162,17 @@ jobs:
         } > comment.md
       shell: bash
 
-    - name: Upload comment body
-      id: comment-upload
-      uses: actions/upload-artifact@v7
-      with:
-        name: coverage-comment
-        path: comment.md
-
-    # Fails last so the summary, report and comment body are published first
-    - name: Fail below the coverage floor
-      if: steps.gcovr.outputs.status != '0'
-      run: exit 1
-      shell: bash
-
-  # Only this job can write to the PR, so it checks out and runs no code
-  coverage-comment:
-    name: Coverage comment
-    needs: coverage
-    runs-on: ubuntu-26.04
-    # Runs when the coverage floor fails too. Fork and Dependabot PRs get a read-only token, so they are skipped
-    if: >-
-      !cancelled() && needs.coverage.outputs.comment-artifact-id != '' &&
-      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
-      github.actor != 'dependabot[bot]'
-    permissions:
-      pull-requests: write
-    steps:
-    - name: Download comment body
-      uses: actions/download-artifact@v8
-      with:
-        artifact-ids: ${{ needs.coverage.outputs.comment-artifact-id }}
-
+    # Fork PRs get a read-only token, so they can't comment. Dependabot PRs
+    # get one too, so both are skipped.
     - name: Post PR comment
+      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
       uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
       with:
         header: coverage
         path: comment.md
+
+    # Fails last so the summary, report and comment are published first
+    - name: Fail below the coverage floor
+      if: steps.gcovr.outputs.status != '0'
+      run: exit 1
+      shell: bash
