@@ -4,7 +4,8 @@
 #include <soundcoe/core/types.hpp>
 #include <AL/al.h>
 #include <expected>
-#include <string>
+#include <filesystem>
+#include <span>
 
 namespace soundcoe
 {
@@ -34,9 +35,18 @@ namespace soundcoe
 
             [[nodiscard]] ALenum calculate_openal_format(ALsizei channels, ALsizei bits_per_sample);
 
-            [[nodiscard]] static bool is_valid_wav(const std::string &filename);
-            [[nodiscard]] static bool is_valid_mp3(const std::string &filename);
-            [[nodiscard]] static bool is_valid_ogg(const std::string &filename);
+            [[nodiscard]] static bool is_valid_wav(std::span<const unsigned char> bytes);
+            [[nodiscard]] static bool is_valid_mp3(std::span<const unsigned char> bytes);
+            [[nodiscard]] static bool is_valid_ogg(std::span<const unsigned char> bytes);
+            [[nodiscard]] static audio_format detect_bytes_format(std::span<const unsigned char> bytes);
+
+            // filename is only used in errors
+            [[nodiscard]] static std::expected<audio_data, error> decode_wav(std::span<const unsigned char> bytes,
+                                                                             const std::filesystem::path &filename);
+            [[nodiscard]] static std::expected<audio_data, error> decode_ogg(std::span<const unsigned char> bytes,
+                                                                             const std::filesystem::path &filename);
+            [[nodiscard]] static std::expected<audio_data, error> decode_mp3(std::span<const unsigned char> bytes,
+                                                                             const std::filesystem::path &filename);
 
         public:
             audio_data() = default;
@@ -47,11 +57,11 @@ namespace soundcoe
             ~audio_data();
 
             // Detects the format and decodes. A file with more than two channels gives unsupported_format.
-            [[nodiscard]] static std::expected<audio_data, error> load_from_file(const std::string &filename);
-            [[nodiscard]] static std::expected<audio_data, error> load_from_wav(const std::string &filename);
-            [[nodiscard]] static std::expected<audio_data, error> load_from_ogg(const std::string &filename);
-            [[nodiscard]] static std::expected<audio_data, error> load_from_mp3(const std::string &filename);
-            [[nodiscard]] static audio_format detect_format(const std::string &filename);
+            [[nodiscard]] static std::expected<audio_data, error> load_from_file(const std::filesystem::path &filename);
+            [[nodiscard]] static std::expected<audio_data, error> load_from_wav(const std::filesystem::path &filename);
+            [[nodiscard]] static std::expected<audio_data, error> load_from_ogg(const std::filesystem::path &filename);
+            [[nodiscard]] static std::expected<audio_data, error> load_from_mp3(const std::filesystem::path &filename);
+            [[nodiscard]] static audio_format detect_format(const std::filesystem::path &filename);
 
             [[nodiscard]] ALvoid *get_pcm_data() const noexcept;
             [[nodiscard]] ALsizei get_pcm_data_size() const noexcept;

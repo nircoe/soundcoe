@@ -4,7 +4,7 @@ Repository: https://github.com/mackron/dr_libs
 License: Public Domain or MIT-0
 
 Files Included:
-Commit: 92844c5c07f05b21855e37b482ed0b3143256cf6 (master HEAD)
-Date: May 11, 2025
-- dr_wav.h (v0.14.0)
-- dr_mp3.h (v0.7.0)
+Commit: dfbebc36e7a17a0f9511798c1bd77d96f0e74413
+Date: November 26, 2026
+- dr_wav.h (v0.14.7)
+- dr_mp3.h (v0.7.5)

@@ -1,5 +1,6 @@
 #include <soundcoe/resources/cache_index.hpp>
 #include <soundcoe/core/error_handler.hpp>
+#include <soundcoe/utils/paths.hpp>
 #include <soundcoe_config.hpp>
 #include <algorithm>
 #include <cassert>
@@ -18,9 +19,9 @@ namespace soundcoe
         namespace
         {
             [[nodiscard]] std::filesystem::path scene_path(const std::filesystem::path &audio_root,
-                                                           const std::string &scene_name)
+                                                           const std::filesystem::path &scene)
             {
-                auto path = (audio_root / scene_name).lexically_normal();
+                auto path = (audio_root / scene).lexically_normal();
                 // A trailing slash adds an empty last component, which would match no file
                 return path.has_filename() ? path : path.parent_path();
             }
@@ -44,7 +45,12 @@ namespace soundcoe
                     error_code::invalid_argument, "cache_index::scan_scene: Cannot load empty subdirectory - "
                                                   "this would load the entire audio root directory"));
 
-            auto directory = scene_path(audio_root, scene_name);
+            const auto scene = to_path(scene_name);
+            if (!scene)
+                return std::unexpected(error_handler::make_error(
+                    error_code::invalid_argument, "cache_index::scan_scene: Name is not valid UTF-8: " + scene_name));
+
+            auto directory = scene_path(audio_root, *scene);
             std::error_code ec;
             bool is_directory = std::filesystem::exists(directory, ec) && std::filesystem::is_directory(directory, ec);
             if (ec)
@@ -62,17 +68,27 @@ namespace soundcoe
                 bool is_regular = it->is_regular_file(ec);
                 if (ec)
                 {
-                    logcoe::warning("cache_index::scan_scene: std::filesystem error for file: " + it->path().string() +
-                                    ": " + ec.message());
+                    logcoe::warning("cache_index::scan_scene: std::filesystem error for file: " +
+                                    path_text(it->path()) + ": " + ec.message());
                     continue;
                 }
+                if (!is_regular) continue;
 
-                if (is_regular) keys.push_back(it->path().string());
+                // The name is what play_* gets, so a file it would refuse is not listed
+                const auto name = to_key(it->path().lexically_relative(directory));
+                auto key = to_key(it->path());
+                if (!key || !name || !to_path(*name))
+                {
+                    logcoe::warning("cache_index::scan_scene: Skipping a file whose name is not valid UTF-8: " +
+                                    path_text(it->path()));
+                    continue;
+                }
+                keys.push_back(std::move(*key));
             }
             if (ec) logcoe::warning("cache_index::scan_scene: Failed to scan directory: " + ec.message());
 
             logcoe::info(std::format("cache_index::scan_scene: Found {} files in Directory: {}", keys.size(),
-                                     directory.string()));
+                                     path_text(directory)));
             return keys;
         }
 
@@ -101,18 +117,20 @@ namespace soundcoe
             const bool was_loaded = std::erase(m_scenes, scene_name) > 0;
             const bool was_loading =
                 std::erase_if(m_loads, [&scene_name](const auto &item) { return item.second == scene_name; }) > 0;
-            // An empty name is the whole audio root. A load of it always fails, but it can be running right now.
-            if (scene_name.empty() || (!was_loaded && !was_loading))
+            // An empty name is the whole audio root. A load of it or of an invalid name always fails, but it can be
+            // running right now.
+            const auto scene = to_path(scene_name);
+            if (scene_name.empty() || !scene || (!was_loaded && !was_loading))
             {
                 logcoe::warning("cache_index::remove_scene: Directory is not loaded: \"" + scene_name + "\"");
                 return {};
             }
 
-            auto directory = scene_path(m_audio_root, scene_name);
+            auto directory = scene_path(m_audio_root, *scene);
             std::vector<std::string> removed;
             std::erase_if(m_entries, [&](const auto &item)
             {
-                if (!is_inside(directory, item.first)) return false;
+                if (!is_inside(directory, from_key(item.first))) return false;
 
                 m_size -= item.second.m_size;
                 removed.push_back(item.first);
@@ -128,21 +146,28 @@ namespace soundcoe
 
         std::expected<std::string, error> cache_index::find_file(const std::string &filename) const
         {
+            const auto name = to_path(filename);
+            if (!name)
+                return std::unexpected(error_handler::make_error(
+                    error_code::invalid_argument, "cache_index::find_file: Name is not valid UTF-8: " + filename));
+
             for (const auto &scene : m_scenes)
             {
-                auto path = (m_audio_root / scene / filename).lexically_normal();
-                std::string key = path.string();
-                if (m_entries.contains(key)) return key;
+                // Only scanned scenes are added, so their names are valid
+                auto path = (m_audio_root / *to_path(scene) / *name).lexically_normal();
+                auto key = to_key(path);
+                if (!key) continue;
+                if (m_entries.contains(*key)) return std::move(*key);
 
                 std::error_code ec;
                 bool is_file = std::filesystem::exists(path, ec) && std::filesystem::is_regular_file(path, ec);
                 if (ec)
                 {
-                    logcoe::warning("cache_index::find_file: Failed to check \"" + key + "\": " + ec.message());
+                    logcoe::warning("cache_index::find_file: Failed to check \"" + *key + "\": " + ec.message());
                     continue;
                 }
 
-                if (is_file) return key;
+                if (is_file) return std::move(*key);
             }
 
             return std::unexpected(error_handler::make_error(

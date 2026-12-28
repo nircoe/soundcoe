@@ -23,7 +23,7 @@ soundcoe/
 │   └── soundcoe/
 │       ├── core/                   # audio_context, error, error_handler, fail_point, task_thread, types
 │       ├── resources/              # audio_data, cache_index, resource_manager, sound_buffer, sound_source
-│       ├── utils/                  # Math utilities
+│       ├── utils/                  # Math and path utilities
 │       └── playback/               # audio_frontend, sound_manager
 ├── src/                            # Implementation files
 ├── cmake/                          # Modular CMake configuration (openal_soft.cmake, etc.)

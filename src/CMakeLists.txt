@@ -11,6 +11,7 @@ set(sources
     playback/audio_frontend.cpp
     playback/sound_manager.cpp
     utils/math.cpp
+    utils/paths.cpp
     soundcoe.cpp
 )
 

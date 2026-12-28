@@ -3,6 +3,7 @@
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/audio_frontend.hpp>
 #include <soundcoe/resources/audio_data.hpp>
+#include <soundcoe/utils/paths.hpp>
 #include <AL/al.h>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
@@ -17,6 +18,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <thread>
@@ -58,7 +60,7 @@ namespace
         // The nth decode from now stops.
         void arm(int nth_decode) { m_decodes_left = nth_decode; }
 
-        [[nodiscard]] std::expected<audio_data, error> decode(const std::string &filename)
+        [[nodiscard]] std::expected<audio_data, error> decode(const std::filesystem::path &filename)
         {
             if (m_decodes_left > 0 && --m_decodes_left == 0)
             {
@@ -1201,7 +1203,7 @@ TEST_F(AudioFrontendTests, UnloadDuringLoad)
     for (int i = 0; i < 3; ++i)
         test_audio_files::create_wav_file(directory / std::format("{}.wav", i), 20000);
     decode_gate gate;
-    audio_frontend frontend(true, [&gate](const std::string &filename) { return gate.decode(filename); });
+    audio_frontend frontend(true, [&gate](const std::filesystem::path &filename) { return gate.decode(filename); });
     ASSERT_TRUE(frontend.initialize((test_audio_files::s_test_root_dir / "unload_root").string()));
 
     // Test 1: an unload in the middle of a load ends it, load_scene succeeds and the scene isn't loaded
@@ -1274,7 +1276,7 @@ TEST_F(AudioFrontendTests, ShutdownDuringLoad)
     {
         const auto root = test_audio_files::s_test_root_dir.string();
         decode_gate gate;
-        audio_frontend frontend(true, [&gate](const std::string &filename) { return gate.decode(filename); });
+        audio_frontend frontend(true, [&gate](const std::filesystem::path &filename) { return gate.decode(filename); });
         ASSERT_TRUE(frontend.initialize(root));
         // Added after the load, so the play has to decode it. The next initialize() caches it, and a play that goes on
         // would find it there.
@@ -1383,5 +1385,152 @@ TEST_F(AudioFrontendTests, ShutdownWithQueuedCommands)
         audio_frontend frontend;
         ASSERT_TRUE(frontend.initialize(test_audio_files::s_test_root_dir.string()));
         ASSERT_TRUE(frontend.play_sound("beep.wav", 1.0f, 1.0f, true));
+    }
+}
+
+//==============================================================================
+//      Folders named in other scripts
+//==============================================================================
+
+TEST_F(AudioFrontendTests, LoadsFromAFolderNamedInSeveralScripts)
+{
+    // Japanese, Russian and Hebrew, as escapes so MSVC needs no /utf-8
+    const auto root = test_audio_files::s_test_root_dir / u8"\u97f3_\u0437\u0432\u0443\u043a_\u05e6\u05dc\u05d9\u05dc";
+    const auto directory = root / "general" / "sfx";
+    std::filesystem::create_directories(directory);
+    std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / "beep.wav");
+    std::filesystem::copy_file(test_audio_files::s_formats_dir / "tone.ogg", directory / "tone.ogg");
+    std::filesystem::copy_file(test_audio_files::s_formats_dir / "tone.mp3", directory / "tone.mp3");
+
+    // testcoe doesn't catch exceptions, so one would end the whole run without naming this test
+    std::expected<void, error> initialized;
+    ASSERT_NO_THROW(initialized = m_frontend.initialize(root));
+    ASSERT_TRUE(initialized);
+
+    for (const char *filename : {"beep.wav", "tone.ogg", "tone.mp3"})
+    {
+        std::expected<std::size_t, error> handle;
+        ASSERT_NO_THROW(handle = m_frontend.play_sound(filename)) << filename;
+        EXPECT_TRUE(handle) << filename;
+    }
+}
+
+//==============================================================================
+//      Relative roots and names
+//==============================================================================
+
+TEST_F(AudioFrontendTests, RelativeRoots)
+{
+#ifdef __EMSCRIPTEN__
+    const auto base = std::filesystem::current_path();
+#else
+    const auto executable = executable_directory();
+    ASSERT_TRUE(executable);
+    const auto base = *executable;
+#endif
+    const std::filesystem::path name = "soundcoe_relative_root";
+    std::filesystem::create_directories(base / name / "general" / "sfx");
+    std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav",
+                               base / name / "general" / "sfx" / "beep.wav",
+                               std::filesystem::copy_options::overwrite_existing);
+
+    // Test 1: relative, absolute and ".." roots
+    {
+        for (const auto &root : {name, base / name, ".." / base.filename() / name})
+        {
+            SCOPED_TRACE(path_text(root));
+            EXPECT_TRUE(m_frontend.initialize(root));
+            EXPECT_TRUE(m_frontend.play_sound("beep.wav"));
+            m_frontend.shutdown();
+        }
+    }
+
+    // Test 2: a relative root doesn't follow the working directory
+    {
+#ifndef __EMSCRIPTEN__
+        const auto previous = std::filesystem::current_path();
+        std::filesystem::current_path(test_audio_files::s_test_root_dir);
+        EXPECT_TRUE(m_frontend.initialize(name));
+        EXPECT_TRUE(m_frontend.play_sound("beep.wav"));
+        m_frontend.shutdown();
+        std::filesystem::current_path(previous);
+#endif
+    }
+
+    // Test 3: the "not found" error shows the full path
+    {
+        auto r = m_frontend.initialize("soundcoe_missing_root");
+        ASSERT_FALSE(r);
+        EXPECT_EQ(r.error().code, error_code::directory_not_found);
+        EXPECT_NE(r.error().message.find(path_text(base / "soundcoe_missing_root")), std::string::npos);
+    }
+
+    // Test 4: a failed lookup of the executable fails a relative root only (web has no lookup)
+    {
+#ifndef __EMSCRIPTEN__
+        {
+            fail_point_guard guard(fail_point::executable_path, 1);
+            expect_error(m_frontend.initialize(name), error_code::filesystem_error);
+        }
+        EXPECT_FALSE(m_frontend.is_initialized());
+        {
+            fail_point_guard guard(fail_point::executable_path, 1);
+            EXPECT_TRUE(m_frontend.initialize(base / name));
+        }
+        m_frontend.shutdown();
+#endif
+    }
+
+    std::filesystem::remove_all(base / name);
+}
+
+TEST_F(AudioFrontendTests, NonEnglishNames)
+{
+    const std::filesystem::path scene(u8"\u97f3");
+    const std::filesystem::path file(u8"\u0437\u0432\u0443\u043a.wav");
+    const std::string scene_name = "\xE9\x9F\xB3";
+    const std::string file_name = "\xD0\xB7\xD0\xB2\xD1\x83\xD0\xBA.wav";
+    const auto directory = test_audio_files::s_test_root_dir / scene / "sfx";
+    std::filesystem::create_directories(directory);
+    std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / file);
+    initialize_frontend();
+
+    // Test 1: the scene loads and its file plays
+    std::size_t sound = 0;
+    {
+        ASSERT_TRUE(m_frontend.load_scene(scene_name));
+        auto handle = m_frontend.play_sound(file_name, 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        sound = *handle;
+    }
+
+    // Test 2: unload_scene removes it
+    {
+        ASSERT_TRUE(m_frontend.unload_scene(scene_name));
+        expect_error(m_frontend.is_sound_playing(sound), error_code::invalid_handle);
+        expect_error(m_frontend.play_sound(file_name), error_code::file_not_found);
+    }
+}
+
+TEST_F(AudioFrontendTests, InvalidNames)
+{
+    const auto root = test_audio_files::s_test_root_dir;
+
+    // Test 1: subfolder names
+    {
+        expect_error(m_frontend.initialize(root, 8, 32, "\xFF"), error_code::invalid_argument);
+        expect_error(m_frontend.initialize(root, 8, 32, "sfx", "\xFF"), error_code::invalid_argument);
+        EXPECT_FALSE(m_frontend.is_initialized());
+    }
+
+    // Test 2: scene and file names
+    {
+        initialize_frontend();
+        expect_error(m_frontend.load_scene("\xFF"), error_code::invalid_argument);
+        EXPECT_FALSE(m_frontend.is_scene_loaded("\xFF"));
+        EXPECT_TRUE(m_frontend.unload_scene("\xFF"));
+        expect_error(m_frontend.play_sound("\xFF.wav"), error_code::invalid_argument);
+        expect_error(m_frontend.play_music("\xFF.wav"), error_code::invalid_argument);
+        expect_error(m_frontend.fade_in_sound("\xFF.wav", 1.0f), error_code::invalid_argument);
     }
 }

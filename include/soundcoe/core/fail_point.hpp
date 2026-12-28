@@ -14,6 +14,7 @@ namespace soundcoe
             alc_create_context,
             alc_make_context_current,
             alc_close_device,
+            executable_path,
             count
         };
 

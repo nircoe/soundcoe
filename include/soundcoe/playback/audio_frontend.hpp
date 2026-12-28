@@ -6,6 +6,7 @@
 #include <soundcoe/playback/sound_manager.hpp>
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/resources/cache_index.hpp>
+#include <soundcoe/utils/paths.hpp>
 #include <soundcoe_config.hpp>
 #include <cstddef>
 #include <expected>
@@ -72,7 +73,8 @@ namespace soundcoe
             std::size_t m_last_run_command = 0;
             task_thread m_task_thread;
 #if SOUNDCOE_FAIL_POINTS
-            std::function<std::expected<audio_data, error>(const std::string &)> m_decode = audio_data::load_from_file;
+            std::function<std::expected<audio_data, error>(const std::filesystem::path &)> m_decode =
+                audio_data::load_from_file;
 #endif
             master_values m_master;
             listener_values m_listener;
@@ -99,12 +101,12 @@ namespace soundcoe
             }
 
             // Takes no lock.
-            [[nodiscard]] std::expected<audio_data, error> decode_file(const std::string &filename) const
+            [[nodiscard]] std::expected<audio_data, error> decode_file(const std::string &key) const
             {
 #if SOUNDCOE_FAIL_POINTS
-                return m_decode(filename);
+                return m_decode(from_key(key));
 #else
-                return audio_data::load_from_file(filename);
+                return audio_data::load_from_file(from_key(key));
 #endif
             }
 
@@ -196,7 +198,7 @@ namespace soundcoe
             audio_frontend(const audio_frontend &) = delete;
             audio_frontend &operator=(const audio_frontend &) = delete;
 
-            [[nodiscard]] std::expected<void, error> initialize(const std::string &audio_root_directory,
+            [[nodiscard]] std::expected<void, error> initialize(const std::filesystem::path &audio_root_directory,
                                                                 std::size_t max_sources = 64,
                                                                 std::size_t max_cache_size_mb = UNLIMITED_CACHE,
                                                                 const std::string &sound_subdir = "sfx",

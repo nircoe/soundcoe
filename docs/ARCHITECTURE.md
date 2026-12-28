@@ -97,6 +97,13 @@ It also decodes audio files, on the calling thread.
 picks what to evict. \
 The scene name is used directly as a subdirectory of the audio root, and `initialize()` loads `general/` if it exists.
 
+### paths
+`include/soundcoe/utils/paths.hpp` converts between caller names, filesystem paths and cache keys. \
+`initialize()` resolves a relative audio root from the executable's folder once (web and Android: the working
+directory). \
+A cache key is the file's full path, in UTF-8 on Windows and the path's own bytes elsewhere. \
+A scene scan skips a file whose name isn't valid UTF-8, with a warning.
+
 ### sound_manager
 `include/soundcoe/playback/sound_manager.hpp` runs playback and fades. \
 A fade out stops the source when the volume
