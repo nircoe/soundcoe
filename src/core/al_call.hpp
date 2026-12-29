@@ -27,15 +27,20 @@ namespace soundcoe
             if constexpr (std::is_void_v<std::invoke_result_t<function, arguments...>>)
             {
                 function_(args...);
-                if (auto r = error_handler::check_openal_error(name); !r) return std::unexpected(r.error());
-                return {};
+                return error_handler::check_openal_error(name);
             }
             else
             {
                 const auto value = function_(args...);
-                if (auto r = error_handler::check_openal_error(name); !r) return std::unexpected(r.error());
-                return value;
+                return error_handler::check_openal_error(name).transform([value] { return value; });
             }
+        }
+
+        // The ALC error when there is one, otherwise a plain failure.
+        [[nodiscard]] inline error alc_result_error(ALCdevice *device, std::string_view name)
+        {
+            if (auto r = error_handler::check_alc_error(device, name); !r) return r.error();
+            return error_handler::make_alc_failure(name);
         }
 
         // A null or false result is a failure, with or without an ALC error. The device is not queried after a
@@ -51,16 +56,14 @@ namespace soundcoe
             if constexpr (std::is_void_v<std::invoke_result_t<function, arguments...>>)
             {
                 function_(args...);
-                if (auto r = error_handler::check_alc_error(device, name); !r) return std::unexpected(r.error());
-                return {};
+                return error_handler::check_alc_error(device, name);
             }
             else
             {
                 const auto value = function_(args...);
                 if (value) return value;
 
-                if (auto r = error_handler::check_alc_error(device, name); !r) return std::unexpected(r.error());
-                return std::unexpected(error_handler::make_alc_failure(name));
+                return std::unexpected(alc_result_error(device, name));
             }
         }
 

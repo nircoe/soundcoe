@@ -10,11 +10,11 @@
 #include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
 #include <expected>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
-#include <initializer_list>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;

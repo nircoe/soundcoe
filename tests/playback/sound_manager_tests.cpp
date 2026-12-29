@@ -12,12 +12,12 @@
 #include <cstddef>
 #include <expected>
 #include <filesystem>
+#include <initializer_list>
 #include <optional>
 #include <set>
 #include <string>
 #include <thread>
 #include <vector>
-#include <initializer_list>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
