@@ -1,6 +1,7 @@
 #include <soundcoe/resources/sound_source.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe_config.hpp>
+#include <core/al_call.hpp>
 #include <expected>
 #include <format>
 #include <string_view>
@@ -64,8 +65,7 @@ namespace soundcoe
                 return {};
             }
 
-            alGenSources(1, &m_source_id);
-            if (auto r = error_handler::check_openal_error("Generate Source"); !r) return r;
+            if (auto r = al_call("Generate Source", alGenSources, 1, &m_source_id); !r) return r;
 
             m_created = true;
 
@@ -90,8 +90,7 @@ namespace soundcoe
             if (auto r = detach_buffer(); !r)
                 logcoe::warning("sound_source::destroy: Failed to detach the buffer: " + r.error().message);
 
-            alDeleteSources(1, &m_source_id);
-            auto r = error_handler::check_openal_error("Delete Source");
+            auto r = al_call("Delete Source", alDeleteSources, 1, &m_source_id);
 
             // A failed delete can't be retried, so reset anyway
             m_source_id = 0;
@@ -111,15 +110,15 @@ namespace soundcoe
                 if (auto r = create(); !r) return r;
             }
 
-            ALint buffer_id;
-            alGetSourcei(m_source_id, AL_BUFFER, &buffer_id);
+            ALint buffer_id = 0;
+            if (auto r = al_call("Get Attached Buffer", alGetSourcei, m_source_id, AL_BUFFER, &buffer_id); !r) return r;
             if (buffer_id != 0)
             {
                 if (auto r = detach_buffer(); !r) return r;
             }
 
-            alSourcei(m_source_id, AL_BUFFER, static_cast<ALint>(buffer.get_buffer_id()));
-            return error_handler::check_openal_error("Attach Buffer to Source");
+            return al_call("Attach Buffer to Source", alSourcei, m_source_id, AL_BUFFER,
+                           static_cast<ALint>(buffer.get_buffer_id()));
         }
 
         std::expected<void, error> sound_source::detach_buffer()
@@ -132,8 +131,7 @@ namespace soundcoe
                     logcoe::warning("sound_source::detach_buffer: Failed to stop the source: " + r.error().message);
             }
 
-            alSourcei(m_source_id, AL_BUFFER, 0);
-            return error_handler::check_openal_error("Detach Buffer from Source");
+            return al_call("Detach Buffer from Source", alSourcei, m_source_id, AL_BUFFER, 0);
         }
 
         std::expected<void, error> sound_source::play()
@@ -146,8 +144,7 @@ namespace soundcoe
                 return {};
             }
 
-            alSourcePlay(m_source_id);
-            return error_handler::check_openal_error("Play Source");
+            return al_call("Play Source", alSourcePlay, m_source_id);
         }
 
         std::expected<void, error> sound_source::pause()
@@ -160,8 +157,7 @@ namespace soundcoe
                 return {};
             }
 
-            alSourcePause(m_source_id);
-            return error_handler::check_openal_error("Pause Source");
+            return al_call("Pause Source", alSourcePause, m_source_id);
         }
 
         std::expected<void, error> sound_source::stop()
@@ -174,8 +170,7 @@ namespace soundcoe
                 return {};
             }
 
-            alSourceStop(m_source_id);
-            return error_handler::check_openal_error("Stop Source");
+            return al_call("Stop Source", alSourceStop, m_source_id);
         }
 
         std::expected<void, error> sound_source::set_volume(float volume)
@@ -183,8 +178,7 @@ namespace soundcoe
             if (!m_created) return not_created("set_volume");
 
             ALfloat al_volume = static_cast<ALfloat>(volume);
-            alSourcef(m_source_id, AL_GAIN, al_volume);
-            if (auto r = error_handler::check_openal_error("Set Volume"); !r) return r;
+            if (auto r = al_call("Set Volume", alSourcef, m_source_id, AL_GAIN, al_volume); !r) return r;
 
             m_volume = al_volume;
             return {};
@@ -195,8 +189,7 @@ namespace soundcoe
             if (!m_created) return not_created("set_pitch");
 
             ALfloat al_pitch = static_cast<ALfloat>(pitch);
-            alSourcef(m_source_id, AL_PITCH, al_pitch);
-            if (auto r = error_handler::check_openal_error("Set Pitch"); !r) return r;
+            if (auto r = al_call("Set Pitch", alSourcef, m_source_id, AL_PITCH, al_pitch); !r) return r;
 
             m_pitch = al_pitch;
             return {};
@@ -206,9 +199,10 @@ namespace soundcoe
         {
             if (!m_created) return not_created("set_position");
 
-            alSource3f(m_source_id, AL_POSITION, static_cast<ALfloat>(position.x), static_cast<ALfloat>(position.y),
-                       static_cast<ALfloat>(position.z));
-            if (auto r = error_handler::check_openal_error("Set Position"); !r) return r;
+            if (auto r = al_call("Set Position", alSource3f, m_source_id, AL_POSITION, static_cast<ALfloat>(position.x),
+                                 static_cast<ALfloat>(position.y), static_cast<ALfloat>(position.z));
+                !r)
+                return r;
 
             m_position = position;
             return {};
@@ -218,9 +212,10 @@ namespace soundcoe
         {
             if (!m_created) return not_created("set_velocity");
 
-            alSource3f(m_source_id, AL_VELOCITY, static_cast<ALfloat>(velocity.x), static_cast<ALfloat>(velocity.y),
-                       static_cast<ALfloat>(velocity.z));
-            if (auto r = error_handler::check_openal_error("Set Velocity"); !r) return r;
+            if (auto r = al_call("Set Velocity", alSource3f, m_source_id, AL_VELOCITY, static_cast<ALfloat>(velocity.x),
+                                 static_cast<ALfloat>(velocity.y), static_cast<ALfloat>(velocity.z));
+                !r)
+                return r;
 
             m_velocity = velocity;
             return {};
@@ -230,8 +225,7 @@ namespace soundcoe
         {
             if (!m_created) return not_created("set_relative");
 
-            alSourcei(m_source_id, AL_SOURCE_RELATIVE, relative ? AL_TRUE : AL_FALSE);
-            return error_handler::check_openal_error("Set Relative");
+            return al_call("Set Relative", alSourcei, m_source_id, AL_SOURCE_RELATIVE, relative ? AL_TRUE : AL_FALSE);
         }
 
         std::expected<void, error> sound_source::set_looping(bool looping)
@@ -239,8 +233,7 @@ namespace soundcoe
             if (!m_created) return not_created("set_looping");
 
             ALboolean al_looping = looping ? AL_TRUE : AL_FALSE;
-            alSourcei(m_source_id, AL_LOOPING, al_looping);
-            if (auto r = error_handler::check_openal_error("Set Looping"); !r) return r;
+            if (auto r = al_call("Set Looping", alSourcei, m_source_id, AL_LOOPING, al_looping); !r) return r;
 
             m_looping = al_looping;
             return {};
@@ -279,9 +272,9 @@ namespace soundcoe
                 return sound_state::initial;
             }
 
-            ALint state;
-            alGetSourcei(m_source_id, AL_SOURCE_STATE, &state);
-            if (!error_handler::check_openal_error("Get Source State")) return sound_state::initial;
+            ALint state = AL_INITIAL;
+            if (!al_call("Get Source State", alGetSourcei, m_source_id, AL_SOURCE_STATE, &state))
+                return sound_state::initial;
 
             switch (state)
             {
@@ -326,9 +319,8 @@ namespace soundcoe
                 return 0;
             }
 
-            ALint buffer_id;
-            alGetSourcei(m_source_id, AL_BUFFER, &buffer_id);
-            if (!error_handler::check_openal_error("Get Buffer Id")) return 0;
+            ALint buffer_id = 0;
+            if (!al_call("Get Buffer Id", alGetSourcei, m_source_id, AL_BUFFER, &buffer_id)) return 0;
 
             return static_cast<ALuint>(buffer_id);
         }

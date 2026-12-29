@@ -233,7 +233,7 @@ TEST_F(SoundBufferTests, OpenAlFailures)
     // Test 1: a failed buffer generation leaves the buffer unloaded
     {
         sound_buffer buffer;
-        fail_point_guard guard(fail_point::al_get_error, 1);
+        fail_point_guard guard("Generate buffer", 1);
 
         auto r = buffer.load_from_memory(data.data(), AL_FORMAT_MONO16, static_cast<ALsizei>(data.size()), 8000);
 
@@ -245,7 +245,7 @@ TEST_F(SoundBufferTests, OpenAlFailures)
     // Test 2: a failed buffer upload deletes the buffer
     {
         sound_buffer buffer;
-        fail_point_guard guard(fail_point::al_get_error, 2);
+        fail_point_guard guard("Buffer Data", 1);
 
         auto r = buffer.load_from_memory(data.data(), AL_FORMAT_MONO16, static_cast<ALsizei>(data.size()), 8000);
 
@@ -255,14 +255,14 @@ TEST_F(SoundBufferTests, OpenAlFailures)
         EXPECT_EQ(buffer.get_buffer_id(), 0);
     }
 
-    // Test 3: both checks are covered when loading a file
+    // Test 3: both calls are covered when loading a file
     {
         std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
-        for (int nth_call = 1; nth_call <= 2; ++nth_call)
+        for (const char *point : {"Generate buffer", "Buffer Data"})
         {
-            SCOPED_TRACE(nth_call);
+            SCOPED_TRACE(point);
             sound_buffer buffer;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
+            fail_point_guard guard(point, 1);
 
             auto r = load_file(buffer, filename);
 

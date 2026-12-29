@@ -1,7 +1,7 @@
 #include <soundcoe/utils/paths.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe_config.hpp>
+#include <core/fail_point.hpp>
 #include <cstddef>
 #include <format>
 #include <system_error>
@@ -122,7 +122,7 @@ namespace soundcoe
                    buffer.size())
                 buffer.resize(buffer.size() * 2);
 
-            if (length == 0 || should_fail(fail_point::executable_path))
+            if (length == 0 || should_fail("executable_path"))
                 return std::unexpected(error_handler::make_error(
                     error_code::filesystem_error,
                     std::format("paths::executable_directory: Could not find the executable, error {}",
@@ -145,7 +145,7 @@ namespace soundcoe
         #endif
             std::error_code ec;
             const auto executable = std::filesystem::canonical(executable_link, ec);
-            if (should_fail(fail_point::executable_path)) ec = std::make_error_code(std::errc::io_error);
+            if (should_fail("executable_path")) ec = std::make_error_code(std::errc::io_error);
             if (ec)
                 return std::unexpected(error_handler::make_error(
                     error_code::filesystem_error,

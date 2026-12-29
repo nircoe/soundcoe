@@ -1,5 +1,4 @@
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe_config.hpp>
 #include <format>
 
@@ -12,7 +11,7 @@ namespace soundcoe
     namespace internal
     {
         std::string create_error_message(const std::string &error_type,
-                                         const std::string &operation,
+                                         std::string_view operation,
                                          const std::string &details)
         {
             return std::format("{}{} - {}", error_type, operation, details);
@@ -47,19 +46,18 @@ namespace soundcoe
                 }
             }
 
-            std::expected<void, error> check_openal_error(const std::string &operation)
+            error make_openal_error(std::string_view operation, ALenum al_error)
             {
-                ALenum al_error = should_fail(fail_point::al_get_error) ? AL_INVALID_OPERATION : alGetError();
-                if (al_error == AL_NO_ERROR) return {};
-
-                return std::unexpected(
-                    make_error(error_code::openal_error, create_error_message("OpenAL Error: ", operation,
-                                                                              get_openal_error_as_string(al_error))));
+                return make_error(error_code::openal_error, create_error_message("OpenAL Error: ", operation,
+                                                                                 get_openal_error_as_string(al_error)));
             }
 
-            ALenum clear_openal_error()
+            std::expected<void, error> check_openal_error(std::string_view operation)
             {
-                return alGetError();
+                const ALenum al_error = alGetError();
+                if (al_error == AL_NO_ERROR) return {};
+
+                return std::unexpected(make_openal_error(operation, al_error));
             }
 
             std::string get_alc_error_as_string(ALCenum alc_error)
@@ -83,19 +81,23 @@ namespace soundcoe
                 }
             }
 
-            std::expected<void, error> check_alc_error(ALCdevice *device, const std::string &operation)
+            error make_alc_error(std::string_view operation, ALCenum alc_error)
             {
-                ALCenum alc_error = should_fail(fail_point::alc_get_error) ? ALC_INVALID_VALUE : alcGetError(device);
-                if (alc_error == ALC_NO_ERROR) return {};
-
-                return std::unexpected(
-                    make_error(error_code::alc_error,
-                               create_error_message("ALC Error: ", operation, get_alc_error_as_string(alc_error))));
+                return make_error(error_code::alc_error,
+                                  create_error_message("ALC Error: ", operation, get_alc_error_as_string(alc_error)));
             }
 
-            ALCenum clear_alc_error(ALCdevice *device)
+            error make_alc_failure(std::string_view operation)
             {
-                return alcGetError(device);
+                return make_error(error_code::alc_error, std::format("{} failed", operation));
+            }
+
+            std::expected<void, error> check_alc_error(ALCdevice *device, std::string_view operation)
+            {
+                const ALCenum alc_error = alcGetError(device);
+                if (alc_error == ALC_NO_ERROR) return {};
+
+                return std::unexpected(make_alc_error(operation, alc_error));
             }
 
             error make_audio_decode_error(const std::string &filename,

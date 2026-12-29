@@ -4,6 +4,7 @@
 #include <soundcoe/resources/sound_source.hpp>
 #include <soundcoe_config.hpp>
 #include <AL/al.h>
+#include <core/al_call.hpp>
 #include <algorithm>
 #include <format>
 #include <initializer_list>
@@ -146,8 +147,8 @@ namespace soundcoe
         std::expected<void, error> sound_manager::set_listener_orientation_impl(const vec3 &forward, const vec3 &up)
         {
             ALfloat orientation[6] = {forward.x, forward.y, forward.z, up.x, up.y, up.z};
-            alListenerfv(AL_ORIENTATION, orientation);
-            if (auto r = error_handler::check_openal_error("Set Listener Forward and Up Vectors"); !r) return r;
+            if (auto r = al_call("Set Listener Forward and Up Vectors", alListenerfv, AL_ORIENTATION, orientation); !r)
+                return r;
             m_listener_forward = forward;
             m_listener_up = up;
             return {};
@@ -506,7 +507,11 @@ namespace soundcoe
         {
             if (auto r = m_resource_manager.initialize(max_sources); !r) return r;
 
-            alListenerf(AL_GAIN, 1.0f);
+            if (auto r = al_call("Set Listener Gain", alListenerf, AL_GAIN, 1.0f); !r)
+            {
+                m_resource_manager.shutdown();
+                return r;
+            }
             return {};
         }
 
@@ -854,15 +859,13 @@ namespace soundcoe
         std::expected<void, error> sound_manager::set_listener_position(const vec3 &position)
         {
             ALfloat pos[3] = {position.x, position.y, position.z};
-            alListenerfv(AL_POSITION, pos);
-            return error_handler::check_openal_error("Set Listener Position");
+            return al_call("Set Listener Position", alListenerfv, AL_POSITION, pos);
         }
 
         std::expected<void, error> sound_manager::set_listener_velocity(const vec3 &velocity)
         {
             ALfloat vel[3] = {velocity.x, velocity.y, velocity.z};
-            alListenerfv(AL_VELOCITY, vel);
-            return error_handler::check_openal_error("Set Listener Velocity");
+            return al_call("Set Listener Velocity", alListenerfv, AL_VELOCITY, vel);
         }
 
         std::expected<void, error> sound_manager::set_listener_forward(const vec3 &forward)

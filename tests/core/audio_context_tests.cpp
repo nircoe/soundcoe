@@ -1,8 +1,9 @@
 #include <soundcoe/core/audio_context.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <AL/alc.h>
+#include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_fail_points.hpp>
+#include <string_view>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
@@ -91,11 +92,15 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
         EXPECT_EQ(r.error().code, error_code::alc_error);
         EXPECT_FALSE(m_audio_context.is_initialized());
         EXPECT_EQ(m_audio_context.get_device(), nullptr);
+#ifndef __EMSCRIPTEN__
+        // Web sets no ALC error for an unknown name
+        EXPECT_NE(r.error().message.find("ALC_INVALID_VALUE"), std::string::npos);
+#endif
     }
 
     // Test 2: a failed device open reports the open operation
     {
-        fail_point_guard guard(fail_point::alc_open_device, 1);
+        fail_point_guard guard("Open Audio Device", 1);
 
         auto r = m_audio_context.initialize();
 
@@ -107,7 +112,7 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
 
     // Test 3: a failed context create closes the device
     {
-        fail_point_guard guard(fail_point::alc_create_context, 1);
+        fail_point_guard guard("Create Audio Context", 1);
 
         auto r = m_audio_context.initialize();
 
@@ -120,7 +125,7 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
 
     // Test 4: a failed make current destroys the context and closes the device
     {
-        fail_point_guard guard(fail_point::alc_make_context_current, 1);
+        fail_point_guard guard("Make Context Current", 1);
 
         auto r = m_audio_context.initialize();
 
@@ -131,18 +136,7 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
         EXPECT_FALSE(m_audio_context.is_initialized());
     }
 
-    // Test 5: an ALC error read during a failure is the reported error
-    {
-        fail_point_guard guard(fail_point::alc_get_error, 1);
-
-        auto r = m_audio_context.initialize("no such device");
-
-        ASSERT_FALSE(r);
-        EXPECT_EQ(r.error().code, error_code::alc_error);
-        EXPECT_NE(r.error().message.find("ALC_INVALID_VALUE"), std::string::npos);
-    }
-
-    // Test 6: the context initializes again after the failures
+    // Test 5: the context initializes again after the failures
     {
         EXPECT_TRUE(m_audio_context.initialize());
         EXPECT_TRUE(m_audio_context.is_initialized());
@@ -154,7 +148,7 @@ TEST_F(AudioContextFailureTests, ShutdownFailures)
     // Test 1: a failed make current null is reported and the context is still torn down
     {
         ASSERT_TRUE(m_audio_context.initialize());
-        fail_point_guard guard(fail_point::alc_make_context_current, 1);
+        fail_point_guard guard("Make Context Current NULL", 1);
 
         auto r = m_audio_context.shutdown();
 
@@ -168,7 +162,7 @@ TEST_F(AudioContextFailureTests, ShutdownFailures)
     // Test 2: a failed device close is reported
     {
         ASSERT_TRUE(m_audio_context.initialize());
-        fail_point_guard guard(fail_point::alc_close_device, 1);
+        fail_point_guard guard("Close Device", 1);
 
         auto r = m_audio_context.shutdown();
 
@@ -177,10 +171,10 @@ TEST_F(AudioContextFailureTests, ShutdownFailures)
         EXPECT_FALSE(m_audio_context.is_initialized());
     }
 
-    // Test 3: an ALC error after destroying the context is reported
+    // Test 3: a failed context destroy is reported
     {
         ASSERT_TRUE(m_audio_context.initialize());
-        fail_point_guard guard(fail_point::alc_get_error, 1);
+        fail_point_guard guard("Destroy Context", 1);
 
         auto r = m_audio_context.shutdown();
 
@@ -192,8 +186,8 @@ TEST_F(AudioContextFailureTests, ShutdownFailures)
     // Test 4: a first error is kept when a later step fails too
     {
         ASSERT_TRUE(m_audio_context.initialize());
-        fail_point_guard make_current_guard(fail_point::alc_make_context_current, 1);
-        arm_fail_point(fail_point::alc_get_error, 2);
+        fail_point_guard make_current_guard("Make Context Current NULL", 1);
+        arm_fail_point("Destroy Context", 1);
 
         auto r = m_audio_context.shutdown();
 
@@ -202,26 +196,24 @@ TEST_F(AudioContextFailureTests, ShutdownFailures)
     }
 }
 
-TEST_F(AudioContextFailureTests, SweepEveryPoint)
+TEST_F(AudioContextFailureTests, EveryPoint)
 {
     // Test 1: failing any ALC call reachable from initialize and shutdown is reported, and a new initialize still works
     {
-        const fail_point points[] = {
-            fail_point::alc_open_device,  fail_point::alc_create_context, fail_point::alc_make_context_current,
-            fail_point::alc_close_device, fail_point::alc_get_error,
+        const std::string_view points[] = {
+            "Open Audio Device",         "Create Audio Context", "Make Context Current",
+            "Make Context Current NULL", "Destroy Context",      "Close Device",
         };
 
-        for (fail_point point : points)
+        for (std::string_view point : points)
         {
-            int failed_runs = sweep_fail_point(point, [&]()
-            {
-                audio_context context;
-                bool ok = context.initialize().has_value();
-                ok &= context.shutdown().has_value();
-                return ok;
-            });
+            SCOPED_TRACE(point);
+            fail_point_guard guard(point, 1);
+            audio_context context;
+            bool ok = context.initialize().has_value();
+            ok &= context.shutdown().has_value();
 
-            EXPECT_GE(failed_runs, 1);
+            EXPECT_FALSE(ok);
         }
 
         EXPECT_TRUE(m_audio_context.initialize());

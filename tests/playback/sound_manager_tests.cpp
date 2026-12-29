@@ -1,9 +1,9 @@
 #include <soundcoe/core/error.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/sound_manager.hpp>
 #include <soundcoe/resources/audio_data.hpp>
 #include <AL/al.h>
+#include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
@@ -17,6 +17,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <initializer_list>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
@@ -1428,6 +1429,26 @@ TEST_F(SoundManagerTests, UnloadFile)
 }
 
 //==============================================================================
+//                             Initialize Failures
+//==============================================================================
+
+TEST_F(SoundManagerTests, InitializeFailures)
+{
+    // Test 1: a failed listener gain write fails initialize, and the next one works
+    {
+        {
+            fail_point_guard guard("Set Listener Gain", 1);
+            auto r = m_sound_manager.initialize();
+            ASSERT_FALSE(r);
+            EXPECT_EQ(r.error().code, error_code::openal_error);
+        }
+
+        initialize_sound_manager();
+        EXPECT_TRUE(play_sound("beep.wav"));
+    }
+}
+
+//==============================================================================
 //                              Control Failures
 //==============================================================================
 
@@ -1442,13 +1463,13 @@ TEST_F(SoundManagerTests, ControlFailures)
 
     // Test 1: a failed volume or pitch write is an error
     {
-        fail_point_guard guard(fail_point::al_get_error, 1);
+        fail_point_guard guard("Set Volume", 1);
         auto volume = m_sound_manager.set_sound_volume(*sound, 0.5f);
         ASSERT_FALSE(volume);
         EXPECT_EQ(volume.error().code, error_code::openal_error);
     }
     {
-        fail_point_guard guard(fail_point::al_get_error, 1);
+        fail_point_guard guard("Set Pitch", 1);
         auto pitch = m_sound_manager.set_sound_pitch(*sound, 0.5f);
         ASSERT_FALSE(pitch);
         EXPECT_EQ(pitch.error().code, error_code::openal_error);
@@ -1460,9 +1481,11 @@ TEST_F(SoundManagerTests, ControlFailures)
         const vec3 velocity(4.0f, 5.0f, 6.0f);
         const vec3 forward(0.0f, 0.0f, -1.0f);
 
-        for (int nth_call = 1; nth_call <= 3; ++nth_call)
+        for (const char *point :
+             {"Set Listener Position", "Set Listener Velocity", "Set Listener Forward and Up Vectors"})
         {
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
+            SCOPED_TRACE(point);
+            fail_point_guard guard(point, 1);
             auto r = m_sound_manager.update_listener(position, velocity, forward);
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
@@ -1470,7 +1493,7 @@ TEST_F(SoundManagerTests, ControlFailures)
 
         ASSERT_TRUE(m_sound_manager.update_listener(position, velocity, forward));
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Listener Forward and Up Vectors", 1);
             EXPECT_FALSE(m_sound_manager.set_listener_forward(vec3(1.0f, 0.0f, 0.0f)));
         }
         // set_listener_up() sends the stored forward again
@@ -1484,13 +1507,13 @@ TEST_F(SoundManagerTests, ControlFailures)
     {
         m_sound_manager.stop_all_music();
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Volume", 1);
             m_sound_manager.set_master_sounds_volume(0.5f);
         }
         m_sound_manager.unmute_all_sounds();
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f);
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Pitch", 1);
             m_sound_manager.set_master_sounds_pitch(0.5f);
         }
         m_sound_manager.set_master_pitch(1.0f);
@@ -1499,13 +1522,13 @@ TEST_F(SoundManagerTests, ControlFailures)
         m_sound_manager.stop_all();
         ASSERT_TRUE(play_music("background.wav"));
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Volume", 1);
             m_sound_manager.set_master_music_volume(0.5f);
         }
         m_sound_manager.unmute_all_music();
         EXPECT_FLOAT_EQ(source_value(AL_GAIN), 0.5f);
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Pitch", 1);
             m_sound_manager.set_master_music_pitch(0.5f);
         }
         m_sound_manager.set_master_pitch(1.0f);
@@ -1516,8 +1539,7 @@ TEST_F(SoundManagerTests, ControlFailures)
 
     // Test 4: a failed bulk pause keeps the sound
     {
-        // The first check is the state query, the second is the pause
-        fail_point_guard guard(fail_point::al_get_error, 2);
+        fail_point_guard guard("Pause Source", 1);
         m_sound_manager.pause_all_sounds();
         EXPECT_EQ(get_active_sounds_count(), 1);
     }
@@ -1536,8 +1558,7 @@ TEST_F(SoundManagerTests, StopFailures)
         auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
         ASSERT_TRUE(handle);
 
-        // The first check is the state query, the second is the stop
-        fail_point_guard guard(fail_point::al_get_error, 2);
+        fail_point_guard guard("Stop Source", 1);
         auto r = m_sound_manager.stop_sound(*handle);
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::openal_error);
@@ -1551,7 +1572,7 @@ TEST_F(SoundManagerTests, StopFailures)
         initialize_sound_manager();
         ASSERT_TRUE(play_sound("beep.wav", 1.0f, 1.0f, true));
 
-        fail_point_guard guard(fail_point::al_get_error, 2);
+        fail_point_guard guard("Stop Source", 1);
         m_sound_manager.stop_all_sounds();
         EXPECT_EQ(get_active_sounds_count(), 1);
     }
@@ -1566,26 +1587,29 @@ TEST_F(SoundManagerTests, PlayFailures)
     // One source, so a source that isn't given back makes the next play fail
     initialize_sound_manager(1);
 
-    // Test 1: play_sound3d with each OpenAL check failing in turn
+    // Test 1: play_sound3d fails only when the buffer can't be attached or the source can't play
     {
         // The source is created on its first use, so use it once before arming
         ASSERT_TRUE(play_sound("beep.wav"));
         m_sound_manager.stop_all_sounds();
 
-        int failed_runs = count_failed_runs(12, [&](int nth_call)
+        for (const char *point : {"Get Attached Buffer", "Attach Buffer to Source", "Play Source"})
         {
-            std::expected<std::size_t, error> handle;
-            {
-                fail_point_guard guard(fail_point::al_get_error, nth_call);
-                handle = play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3(0.1f, 0.2f, 0.3f));
-            }
+            SCOPED_TRACE(point);
+            fail_point_guard guard(point, 1);
+            EXPECT_FALSE(play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3(0.1f, 0.2f, 0.3f)));
+            EXPECT_EQ(get_active_sounds_count(), 0);
+        }
 
-            EXPECT_EQ(get_active_sounds_count(), handle ? 1 : 0) << "nth_call " << nth_call;
+        for (const char *point :
+             {"Set Volume", "Set Pitch", "Set Looping", "Set Position", "Set Velocity", "Set Relative"})
+        {
+            SCOPED_TRACE(point);
+            fail_point_guard guard(point, 1);
+            EXPECT_TRUE(play_sound3d("beep.wav", vec3(1.0f, 2.0f, 3.0f), vec3(0.1f, 0.2f, 0.3f)));
             m_sound_manager.stop_all_sounds();
-            return handle.has_value();
-        });
+        }
 
-        EXPECT_EQ(failed_runs, 2);
         EXPECT_TRUE(play_sound("beep.wav"));
     }
 }
@@ -1604,7 +1628,7 @@ TEST_F(SoundManagerTests, FadeFailures)
         ASSERT_TRUE(handle);
 
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Volume", 1);
             step_fade();
         }
 
@@ -1620,8 +1644,7 @@ TEST_F(SoundManagerTests, FadeFailures)
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
         {
-            // The checks are the volume write, the state query and the stop
-            fail_point_guard guard(fail_point::al_get_error, 3);
+            fail_point_guard guard("Stop Source", 1);
             m_sound_manager.update();
         }
 

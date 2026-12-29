@@ -1,10 +1,10 @@
 #include <soundcoe/core/error.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/resources/resource_manager.hpp>
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
+#include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
@@ -14,6 +14,7 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include <initializer_list>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
@@ -231,7 +232,7 @@ TEST_F(ResourceManagerTests, Buffers)
     // Test 4: a failed upload keeps no buffer, and the key can be uploaded again
     {
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Generate buffer", 1);
             auto r = upload("test1.wav");
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
@@ -306,7 +307,7 @@ TEST_F(ResourceManagerTests, InitializeFailures)
     // Test 1: a failed device open leaves the manager uninitialized
     {
         m_resource_manager.shutdown();
-        fail_point_guard guard(fail_point::alc_open_device, 1);
+        fail_point_guard guard("Open Audio Device", 1);
 
         auto r = m_resource_manager.initialize();
 
@@ -318,7 +319,7 @@ TEST_F(ResourceManagerTests, InitializeFailures)
     // Test 2: a failed device close still ends in the shut down state
     {
         ASSERT_TRUE(m_resource_manager.initialize());
-        fail_point_guard guard(fail_point::alc_close_device, 1);
+        fail_point_guard guard("Close Device", 1);
 
         EXPECT_NO_THROW(m_resource_manager.shutdown());
         EXPECT_FALSE(m_resource_manager.is_initialized());
@@ -427,7 +428,7 @@ TEST_F(ResourceManagerTests, DetachFailures)
         ASSERT_TRUE(source);
         ASSERT_TRUE(source->get().attach_buffer(buffer->get()));
 
-        fail_point_guard guard(fail_point::al_get_error, 1);
+        fail_point_guard guard("Detach Buffer from Source", 1);
         m_resource_manager.release_source(source.value());
 
         EXPECT_EQ(m_resource_manager.get_active_source_count(), 0);
@@ -435,8 +436,9 @@ TEST_F(ResourceManagerTests, DetachFailures)
 
     // Test 2: an OpenAL error at any step doesn't stop the buffer from unloading
     {
-        for (int nth_call = 1; nth_call <= 6; ++nth_call)
+        for (const char *point : {"Get Buffer Id", "Get Source State", "Detach Buffer from Source", "Unload Buffer"})
         {
+            SCOPED_TRACE(point);
             m_resource_manager.shutdown();
             ASSERT_TRUE(m_resource_manager.initialize(4));
             ASSERT_TRUE(upload("test1.wav"));
@@ -447,7 +449,7 @@ TEST_F(ResourceManagerTests, DetachFailures)
             ASSERT_TRUE(source);
             ASSERT_TRUE(source->get().attach_buffer(buffer->get()));
 
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
+            fail_point_guard guard(point, 1);
 
             m_resource_manager.unload_buffer("test1.wav");
             EXPECT_EQ(m_resource_manager.get_buffer_count(), 0);

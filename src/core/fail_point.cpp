@@ -1,10 +1,11 @@
-#include <soundcoe/core/fail_point.hpp>
+#include <core/fail_point.hpp>
 
 #if SOUNDCOE_FAIL_POINTS
 
-    #include <array>
-    #include <atomic>
-    #include <utility>
+    #include <functional>
+    #include <map>
+    #include <mutex>
+    #include <string>
 
 namespace soundcoe
 {
@@ -12,31 +13,31 @@ namespace soundcoe
     {
         namespace
         {
-            // Calls left before each point fires. 0 means disarmed. Atomic because tests arm them while the
-            // audio thread makes OpenAL calls.
-            std::array<std::atomic<int>, std::to_underlying(fail_point::count)> g_countdowns{};
+            // Tests arm points while the audio thread makes OpenAL calls
+            std::mutex g_mutex;
+            // Calls left before each point fires. 0 means disarmed.
+            std::map<std::string, int, std::less<>> g_countdowns;
         } // namespace
 
-        bool should_fail(fail_point point)
+        bool should_fail(std::string_view point)
         {
-            auto &countdown = g_countdowns[std::to_underlying(point)];
-            int current = countdown.load();
-            while (current > 0)
-            {
-                if (countdown.compare_exchange_weak(current, current - 1)) return current == 1;
-            }
-            return false;
+            std::scoped_lock lock(g_mutex);
+            const auto it = g_countdowns.find(point);
+            if (it == g_countdowns.end() || it->second <= 0) return false;
+
+            return --it->second == 0;
         }
 
-        void arm_fail_point(fail_point point, int nth_call)
+        void arm_fail_point(std::string_view point, int nth_call)
         {
-            g_countdowns[std::to_underlying(point)].store(nth_call);
+            std::scoped_lock lock(g_mutex);
+            g_countdowns.insert_or_assign(std::string(point), nth_call);
         }
 
         void disarm_fail_points()
         {
-            for (auto &countdown : g_countdowns)
-                countdown.store(0);
+            std::scoped_lock lock(g_mutex);
+            g_countdowns.clear();
         }
     } // namespace internal
 } // namespace soundcoe

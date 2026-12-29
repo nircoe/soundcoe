@@ -1,10 +1,10 @@
 #include <soundcoe/core/error.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/audio_frontend.hpp>
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/utils/paths.hpp>
 #include <AL/al.h>
+#include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
@@ -311,7 +311,7 @@ TEST_F(AudioFrontendTests, InitializeErrors)
     // Test 2: the audio device doesn't open, then it does
     {
         {
-            fail_point_guard guard(fail_point::alc_open_device, 1);
+            fail_point_guard guard("Open Audio Device", 1);
             EXPECT_FALSE(m_frontend.initialize(root.string()));
         }
         EXPECT_FALSE(m_frontend.is_initialized());
@@ -322,7 +322,25 @@ TEST_F(AudioFrontendTests, InitializeErrors)
         m_frontend.shutdown();
     }
 
-    // Test 3: no general directory, and a file named general
+    // Test 3: a failed load of general fails initialize, and a retry applies the new source count
+    {
+        {
+            fail_point_guard guard("Scan Scene", 1);
+            expect_error(m_frontend.initialize(root.string(), 1), error_code::filesystem_error);
+        }
+        EXPECT_FALSE(m_frontend.is_initialized());
+
+        ASSERT_TRUE(m_frontend.initialize(root.string(), 2));
+        auto first = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
+        auto second = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(first);
+        ASSERT_TRUE(second);
+        EXPECT_TRUE(stays_playing(*first));
+        EXPECT_TRUE(stays_playing(*second));
+        m_frontend.shutdown();
+    }
+
+    // Test 4: no general directory, and a file named general
     {
         EXPECT_TRUE(m_frontend.initialize((root / "scene1").string()));
         EXPECT_FALSE(m_frontend.is_scene_loaded("general"));
@@ -825,14 +843,14 @@ TEST_F(AudioFrontendTests, LateFailures)
 
     // Test 3: a file whose upload failed is loaded again by the next play
     {
-        // Its own root with an empty general, so nothing is queued or playing and the upload makes the first check
+        // Its own root with an empty general, so nothing is queued or playing and the next upload is the one that fails
         m_frontend.shutdown();
         const auto directory = create_scene("late_root/general");
         ASSERT_TRUE(m_frontend.initialize((test_audio_files::s_test_root_dir / "late_root").string(), 1));
         // Added after general was loaded, so the first play has to upload it
         std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / "late.wav");
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Generate buffer", 1);
             auto failed = m_frontend.play_sound("late.wav", 1.0f, 1.0f, true);
             ASSERT_TRUE(failed);
             EXPECT_TRUE(wait_until_sound_is_gone(*failed));
@@ -1469,12 +1487,12 @@ TEST_F(AudioFrontendTests, RelativeRoots)
     {
 #ifndef __EMSCRIPTEN__
         {
-            fail_point_guard guard(fail_point::executable_path, 1);
+            fail_point_guard guard("executable_path", 1);
             expect_error(m_frontend.initialize(name), error_code::filesystem_error);
         }
         EXPECT_FALSE(m_frontend.is_initialized());
         {
-            fail_point_guard guard(fail_point::executable_path, 1);
+            fail_point_guard guard("executable_path", 1);
             EXPECT_TRUE(m_frontend.initialize(base / name));
         }
         m_frontend.shutdown();
