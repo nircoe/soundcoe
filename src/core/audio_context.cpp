@@ -76,6 +76,7 @@ namespace soundcoe
                     logcoe::warning("audio_context::initialize: Failed to close the device: " + r.error().message);
                 m_device = nullptr;
                 m_context = nullptr;
+                m_initialized = false;
                 return std::unexpected(current.error());
             }
 

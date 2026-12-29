@@ -18,22 +18,12 @@ namespace soundcoe
 
         // Out parameters are only valid on success.
         template <typename function, typename... arguments>
-        [[nodiscard]] std::expected<std::invoke_result_t<function, arguments...>, error> al_call(std::string_view name,
-                                                                                                 function function_,
-                                                                                                 arguments... args)
+        [[nodiscard]] std::expected<void, error> al_call(std::string_view name, function function_, arguments... args)
         {
             if (should_fail(name)) return std::unexpected(error_handler::make_openal_error(name, AL_INVALID_OPERATION));
 
-            if constexpr (std::is_void_v<std::invoke_result_t<function, arguments...>>)
-            {
-                function_(args...);
-                return error_handler::check_openal_error(name);
-            }
-            else
-            {
-                const auto value = function_(args...);
-                return error_handler::check_openal_error(name).transform([value] { return value; });
-            }
+            function_(args...);
+            return error_handler::check_openal_error(name);
         }
 
         // The ALC error when there is one, otherwise a plain failure.

@@ -9,6 +9,7 @@
 #include <utils/test_audio_files.hpp>
 #include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
+#include <algorithm>
 #include <expected>
 #include <initializer_list>
 #include <string>
@@ -22,6 +23,18 @@ using namespace soundcoe::internal;
 //==============================================================================
 //        SoundSourceTests - sound_source playback and properties tests
 //==============================================================================
+
+namespace
+{
+    // Relies on OpenAL-Soft giving sources small ids.
+    std::vector<ALuint> live_sources()
+    {
+        std::vector<ALuint> sources;
+        for (ALuint id = 1; id <= 256; ++id)
+            if (alIsSource(id)) sources.push_back(id);
+        return sources;
+    }
+} // namespace
 
 class SoundSourceTests : public ::testing::Test
 {
@@ -533,5 +546,37 @@ TEST_F(SoundSourceTests, LifecycleFailures)
             }
             EXPECT_EQ(target.get_source_id(), other_id);
         }
+    }
+
+    // Test 8: an earlier OpenAL error fails the generate check, and the new source is deleted
+    {
+        const auto old_sources = live_sources();
+        sound_source source;
+        alSourcei(999999, AL_BUFFER, 0);
+
+        auto r = source.create();
+
+        ASSERT_FALSE(r);
+        EXPECT_NE(r.error().message.find("Generate Source"), std::string::npos);
+        EXPECT_FALSE(source.is_created());
+        EXPECT_EQ(source.get_source_id(), 0);
+        EXPECT_EQ(live_sources(), old_sources);
+    }
+
+    // Test 9: a failed delete after a failed generate check keeps the generate error
+    {
+        const auto old_sources = live_sources();
+        sound_source source;
+        fail_point_guard guard("Delete Unchecked Source", 1);
+        alSourcei(999999, AL_BUFFER, 0);
+
+        auto r = source.create();
+
+        ASSERT_FALSE(r);
+        EXPECT_NE(r.error().message.find("Generate Source"), std::string::npos);
+        EXPECT_FALSE(is_armed("Delete Unchecked Source"));
+        // Web keeps sources after the device closes
+        for (ALuint id : live_sources())
+            if (std::ranges::find(old_sources, id) == old_sources.end()) alDeleteSources(1, &id);
     }
 }

@@ -156,6 +156,15 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
         EXPECT_FALSE(is_armed("Get Current Context"));
         EXPECT_EQ(alcGetCurrentContext(), m_audio_context.get_context());
     }
+
+    // Test 7: a failed re-activation leaves the context uninitialized
+    {
+        ASSERT_TRUE(alcMakeContextCurrent(nullptr));
+        fail_point_guard guard("Make Context Current", 1);
+
+        EXPECT_FALSE(m_audio_context.initialize());
+        EXPECT_FALSE(m_audio_context.is_initialized());
+    }
 }
 
 TEST_F(AudioContextFailureTests, ShutdownFailures)

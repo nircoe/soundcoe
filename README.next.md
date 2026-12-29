@@ -22,7 +22,7 @@ Thread-safe, single include.
 
 ## Requirements
 
-- C++23 compiler with `<expected>` (GCC 13+, Clang 17+ with libc++, Apple Clang from Xcode 15+, MSVC 2022 17.3+)
+- C++23 compiler with `<expected>` (GCC 13+, Clang 20+ with libc++, Apple Clang 21+, MSVC 2022 17.3+)
 - CMake 3.22+
 - Windows, Linux, macOS or WebAssembly (tested with Emscripten 7.0.5)
 

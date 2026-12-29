@@ -65,7 +65,19 @@ namespace soundcoe
                 return {};
             }
 
-            if (auto r = al_call("Generate Source", alGenSources, 1, &m_source_id); !r) return r;
+            auto result = al_call("Generate Source", alGenSources, 1, &m_source_id);
+            if (!result)
+            {
+                // The check after the generate can fail on an earlier error, with the id already made
+                if (m_source_id != 0)
+                {
+                    if (auto deleted = al_call("Delete Unchecked Source", alDeleteSources, 1, &m_source_id); !deleted)
+                        logcoe::warning("sound_source::create: Failed to delete the source: " +
+                                        deleted.error().message);
+                    m_source_id = 0;
+                }
+                return result;
+            }
 
             m_created = true;
 
