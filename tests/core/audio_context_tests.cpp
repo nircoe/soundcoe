@@ -113,11 +113,13 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
     // Test 3: a failed context create closes the device
     {
         fail_point_guard guard("Create Audio Context", 1);
+        arm_fail_point("Close Device After Context Failure", 1);
 
         auto r = m_audio_context.initialize();
 
         ASSERT_FALSE(r);
         EXPECT_NE(r.error().message.find("Create Audio Context"), std::string::npos);
+        EXPECT_FALSE(is_armed("Close Device After Context Failure"));
         EXPECT_EQ(m_audio_context.get_device(), nullptr);
         EXPECT_EQ(m_audio_context.get_context(), nullptr);
         EXPECT_FALSE(m_audio_context.is_initialized());
@@ -126,11 +128,15 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
     // Test 4: a failed make current destroys the context and closes the device
     {
         fail_point_guard guard("Make Context Current", 1);
+        arm_fail_point("Destroy Context After Activation Failure", 1);
+        arm_fail_point("Close Device After Activation Failure", 1);
 
         auto r = m_audio_context.initialize();
 
         ASSERT_FALSE(r);
         EXPECT_NE(r.error().message.find("Make Context Current"), std::string::npos);
+        EXPECT_FALSE(is_armed("Destroy Context After Activation Failure"));
+        EXPECT_FALSE(is_armed("Close Device After Activation Failure"));
         EXPECT_EQ(m_audio_context.get_device(), nullptr);
         EXPECT_EQ(m_audio_context.get_context(), nullptr);
         EXPECT_FALSE(m_audio_context.is_initialized());
@@ -140,6 +146,15 @@ TEST_F(AudioContextFailureTests, InitializeFailures)
     {
         EXPECT_TRUE(m_audio_context.initialize());
         EXPECT_TRUE(m_audio_context.is_initialized());
+    }
+
+    // Test 6: a failed current context query makes the context current again
+    {
+        fail_point_guard guard("Get Current Context", 1);
+
+        EXPECT_TRUE(m_audio_context.initialize());
+        EXPECT_FALSE(is_armed("Get Current Context"));
+        EXPECT_EQ(alcGetCurrentContext(), m_audio_context.get_context());
     }
 }
 

@@ -460,11 +460,10 @@ namespace soundcoe
                 {
                     if (current_volume == 0.0f)
                     {
-                        if (source.stop())
-                            m_resource_manager.release_source(source);
-                        else
+                        if (!source.stop())
                             logcoe::warning("sound_manager::handle_fade_effects: Failed to stop handle " +
                                             std::to_string(it->first) + " when finished to fade out");
+                        m_resource_manager.release_source(source);
 
                         it = active_audio_.erase(it);
                         continue;

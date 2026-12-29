@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <random>
+#include <string>
 #include <system_error>
 
 #define _USE_MATH_DEFINES
@@ -25,11 +27,18 @@ public:
     inline static std::filesystem::path s_formats_dir;
     inline static bool s_files_created = false;
 
+    // Keeps the folders of two test runs at the same time apart
+    [[nodiscard]] static const std::string &run_suffix()
+    {
+        static const std::string suffix = std::to_string(std::random_device{}());
+        return suffix;
+    }
+
     static void create_test_files()
     {
         if (s_files_created) return;
 
-        s_test_root_dir = std::filesystem::temp_directory_path() / "soundcoe_test_shared";
+        s_test_root_dir = std::filesystem::temp_directory_path() / ("soundcoe_test_shared_" + run_suffix());
 
         // For resources_tests.cpp compatibility
         s_test_sub_dir1 = s_test_root_dir / "sounds";

@@ -136,8 +136,11 @@ namespace soundcoe
             }
 
             // Also picks up a task posted between the thread's last look at the queue and the join.
-            while (has_tasks())
+            // At least once, to wait for a caller that already took tasks off the queue.
+            do
+            {
                 run_once(false);
+            } while (has_tasks());
         }
     } // namespace internal
 } // namespace soundcoe

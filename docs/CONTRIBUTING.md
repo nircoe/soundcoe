@@ -21,11 +21,11 @@ soundcoe/
 ├── include/
 │   ├── soundcoe.hpp                # Public black box API
 │   └── soundcoe/
-│       ├── core/                   # audio_context, error, error_handler, fail_point, task_thread, types
+│       ├── core/                   # audio_context, error, error_handler, task_thread, types
 │       ├── resources/              # audio_data, cache_index, resource_manager, sound_buffer, sound_source
 │       ├── utils/                  # Math and path utilities
 │       └── playback/               # audio_frontend, sound_manager
-├── src/                            # Implementation files
+├── src/                            # Implementation files and internal headers (al_call, fail_point)
 ├── cmake/                          # Modular CMake configuration (openal_soft.cmake, etc.)
 ├── external/                       # Third-party libraries (dr_libs, stb)
 ├── tests/                          # Tests, mirroring include/soundcoe/, plus the web runner in web/
@@ -135,14 +135,17 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 - `SoundManagerTests` drive `sound_manager` directly, with no audio thread. \
   Fail point tests of playback belong there,
   because a running audio thread also makes OpenAL calls, so "fail call N" would be random
-- To test an OpenAL or ALC failure, use a fail point (`core/fail_point.hpp`). \
-  It exists only when
-  `SOUNDCOE_BUILD_TESTS=ON`, and `should_fail(point)` is always false otherwise
+- Every OpenAL and ALC call goes through `al_call`, `alc_call` or `alc_current_context` (`src/core/al_call.hpp`). \
+  The name passed to it is the error text and the fail point, so it must be unique
+- To test a failure, arm the call's fail point (`src/core/fail_point.hpp`). \
+  It skips the real call and returns an error. \
+  Fail points exist only when `SOUNDCOE_BUILD_TESTS=ON`
 - In a test, arm a point with `fail_point_guard` from `tests/utils/test_fail_points.hpp`. \
   It fails the nth call to that
   point once and disarms on scope exit
-- `sweep_fail_point` runs a scenario with the point armed for call 1, 2, 3 and so on, so every call site is covered
-- To cover a new OpenAL call, add a `fail_point` entry and check `should_fail` next to the call
+- A new call needs a test of its failure. \
+  `is_armed(point)` turns false once the call was reached, for cleanup calls that leave nothing else to check
+- A test that skips a buffer delete frees the buffer itself, because web keeps buffers after the device closes
 - To act in the middle of a decode, give `audio_frontend` its own decode function. \
   That constructor exists only in test builds too
 

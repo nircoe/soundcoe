@@ -65,6 +65,21 @@ TEST_F(FailPointTests, ArmAndFire)
     }
 }
 
+TEST_F(FailPointTests, IsArmed)
+{
+    // Test 1: armed until the failure fires
+    {
+        EXPECT_FALSE(is_armed("first"));
+
+        arm_fail_point("first", 2);
+        EXPECT_TRUE(is_armed("first"));
+        EXPECT_FALSE(should_fail("first"));
+        EXPECT_TRUE(is_armed("first"));
+        EXPECT_TRUE(should_fail("first"));
+        EXPECT_FALSE(is_armed("first"));
+    }
+}
+
 TEST_F(FailPointTests, Guard)
 {
     // Test 1: the guard arms for its scope and disarms every point on exit

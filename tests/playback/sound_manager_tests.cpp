@@ -1438,9 +1438,11 @@ TEST_F(SoundManagerTests, InitializeFailures)
     {
         {
             fail_point_guard guard("Set Listener Gain", 1);
+            arm_fail_point("Close Device", 1);
             auto r = m_sound_manager.initialize();
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
+            EXPECT_FALSE(is_armed("Close Device"));
         }
 
         initialize_sound_manager();
@@ -1649,5 +1651,24 @@ TEST_F(SoundManagerTests, FadeFailures)
         }
 
         EXPECT_EQ(get_active_sounds_count(), 0);
+    }
+
+    // Test 3: that fade out also frees the source
+    {
+        m_sound_manager.shutdown();
+        m_uploaded.clear();
+        initialize_sound_manager(1);
+        auto handle = play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(handle);
+        ASSERT_TRUE(m_sound_manager.fade_out_sound(*handle, 0.05f));
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+        {
+            fail_point_guard guard("Stop Source", 1);
+            m_sound_manager.update();
+        }
+
+        // A lower priority can't take a source that is still in use
+        EXPECT_TRUE(play_sound("beep.wav", 1.0f, 1.0f, false, sound_priority::low));
     }
 }

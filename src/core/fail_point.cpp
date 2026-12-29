@@ -34,6 +34,13 @@ namespace soundcoe
             g_countdowns.insert_or_assign(std::string(point), nth_call);
         }
 
+        bool is_armed(std::string_view point)
+        {
+            std::scoped_lock lock(g_mutex);
+            const auto it = g_countdowns.find(point);
+            return it != g_countdowns.end() && it->second > 0;
+        }
+
         void disarm_fail_points()
         {
             std::scoped_lock lock(g_mutex);

@@ -2,10 +2,12 @@
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <AL/al.h>
+#include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
+#include <algorithm>
 #include <filesystem>
 #include <initializer_list>
 #include <string>
@@ -244,6 +246,7 @@ TEST_F(SoundBufferTests, OpenAlFailures)
 
     // Test 2: a failed buffer upload deletes the buffer
     {
+        const auto old_buffers = live_buffers();
         sound_buffer buffer;
         fail_point_guard guard("Buffer Data", 1);
 
@@ -253,6 +256,7 @@ TEST_F(SoundBufferTests, OpenAlFailures)
         EXPECT_EQ(r.error().code, error_code::openal_error);
         EXPECT_FALSE(buffer.is_loaded());
         EXPECT_EQ(buffer.get_buffer_id(), 0);
+        EXPECT_EQ(live_buffers(), old_buffers);
     }
 
     // Test 3: both calls are covered when loading a file
@@ -270,5 +274,35 @@ TEST_F(SoundBufferTests, OpenAlFailures)
             EXPECT_EQ(r.error().code, error_code::openal_error);
             EXPECT_FALSE(buffer.is_loaded());
         }
+    }
+
+    // Test 4: an earlier OpenAL error fails the generate check, and the new buffer is deleted
+    {
+        const auto old_buffers = live_buffers();
+        sound_buffer buffer;
+        alSourcei(999999, AL_BUFFER, 0);
+
+        auto r = buffer.load_from_memory(data.data(), AL_FORMAT_MONO16, static_cast<ALsizei>(data.size()), 8000);
+
+        ASSERT_FALSE(r);
+        EXPECT_NE(r.error().message.find("Generate buffer"), std::string::npos);
+        EXPECT_EQ(live_buffers(), old_buffers);
+    }
+
+    // Test 5: a failed delete after a failed upload keeps the upload error
+    {
+        const auto old_buffers = live_buffers();
+        sound_buffer buffer;
+        fail_point_guard guard("Buffer Data", 1);
+        arm_fail_point("Delete Unfilled Buffer", 1);
+
+        auto r = buffer.load_from_memory(data.data(), AL_FORMAT_MONO16, static_cast<ALsizei>(data.size()), 8000);
+
+        ASSERT_FALSE(r);
+        EXPECT_NE(r.error().message.find("Buffer Data"), std::string::npos);
+        EXPECT_FALSE(is_armed("Delete Unfilled Buffer"));
+        // Web keeps buffers after the device closes
+        for (ALuint id : live_buffers())
+            if (std::ranges::find(old_buffers, id) == old_buffers.end()) alDeleteBuffers(1, &id);
     }
 }

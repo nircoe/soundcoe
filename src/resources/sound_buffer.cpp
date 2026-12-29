@@ -14,18 +14,20 @@ namespace soundcoe
     {
         std::expected<void, error> sound_buffer::generate_buffer(const void *data)
         {
-            if (auto r = al_call("Generate buffer", alGenBuffers, 1, &m_buffer_id); !r) return r;
+            auto result = al_call("Generate buffer", alGenBuffers, 1, &m_buffer_id);
+            if (result)
+                result = al_call("Buffer Data", alBufferData, m_buffer_id, m_format, data, m_size, m_sample_rate);
 
-            if (auto r = al_call("Buffer Data", alBufferData, m_buffer_id, m_format, data, m_size, m_sample_rate); !r)
+            // The check after the generate can fail on an earlier error, with the id already made
+            if (!result && m_buffer_id != 0)
             {
                 if (auto deleted = al_call("Delete Unfilled Buffer", alDeleteBuffers, 1, &m_buffer_id); !deleted)
                     logcoe::warning("sound_buffer::generate_buffer: Failed to delete the buffer: " +
                                     deleted.error().message);
                 m_buffer_id = 0;
-                return r;
             }
 
-            return {};
+            return result;
         }
 
         sound_buffer::sound_buffer() { }

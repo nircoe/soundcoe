@@ -7,6 +7,7 @@
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
 #include <utils/test_helpers.hpp>
 #include <atomic>
@@ -175,15 +176,6 @@ protected:
             gains.push_back(gain);
         }
         return gains;
-    }
-
-    // Relies on OpenAL-Soft giving buffers small ids.
-    [[nodiscard]] static int live_buffer_count()
-    {
-        int count = 0;
-        for (ALuint id = 1; id <= 256; ++id)
-            if (alIsBuffer(id)) ++count;
-        return count;
     }
 
     // Waits for a playing source other than known. Returns 0 when there is none.
@@ -963,8 +955,6 @@ TEST_F(AudioFrontendTests, SmallCache)
         test_audio_files::create_wav_file(directory / file, WAV_BYTES);
     test_audio_files::create_wav_file(directory / "too_big.wav", 1200000);
     ASSERT_TRUE(m_frontend.initialize((test_audio_files::s_test_root_dir / "small_cache").string(), 4, 1));
-    // Web keeps buffers after the device closes, so earlier failure tests may have left some
-    const int old_buffers = live_buffer_count();
     ASSERT_TRUE(m_frontend.load_scene("scene"));
 
     // Test 1: a.wav evicts b.wav, then b.wav is played in the same frame, and both play
@@ -984,8 +974,7 @@ TEST_F(AudioFrontendTests, SmallCache)
 
         // Once both play, every eviction has run and only their buffers are left
         EXPECT_TRUE(wait_until([]() { return playing_gains().size() == 2; }));
-        EXPECT_TRUE(wait_until([&]() { return live_buffer_count() == old_buffers + 2; }))
-            << live_buffer_count() - old_buffers << " buffers";
+        EXPECT_TRUE(wait_until([]() { return live_buffers().size() == 2; })) << live_buffers().size() << " buffers";
 
         // Files in use are kept, and the new one is refused
         expect_error(m_frontend.play_sound("c.wav"), error_code::resource_exhausted);
@@ -1241,9 +1230,9 @@ TEST_F(AudioFrontendTests, UnloadDuringLoad)
         }
         EXPECT_FALSE(frontend.is_scene_loaded("many"));
         expect_error(frontend.play_sound("0.wav"), error_code::file_not_found);
-        EXPECT_TRUE(wait_until([]() { return live_buffer_count() == 0; }));
+        EXPECT_TRUE(wait_until([]() { return live_buffers().empty(); }));
         // The file that was being decoded during the unload would show up here
-        EXPECT_TRUE(stays_true([]() { return live_buffer_count() == 0; }));
+        EXPECT_TRUE(stays_true([]() { return live_buffers().empty(); }));
     }
 
     // Test 2: the scene loads normally after it
@@ -1446,7 +1435,7 @@ TEST_F(AudioFrontendTests, RelativeRoots)
     ASSERT_TRUE(executable);
     const auto base = *executable;
 #endif
-    const std::filesystem::path name = "soundcoe_relative_root";
+    const std::filesystem::path name = "soundcoe_relative_root_" + test_audio_files::run_suffix();
     std::filesystem::create_directories(base / name / "general" / "sfx");
     std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav",
                                base / name / "general" / "sfx" / "beep.wav",

@@ -4,6 +4,7 @@
 #include <soundcoe/resources/resource_manager.hpp>
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
+#include <AL/al.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
@@ -448,11 +449,43 @@ TEST_F(ResourceManagerTests, DetachFailures)
             ASSERT_TRUE(buffer);
             ASSERT_TRUE(source);
             ASSERT_TRUE(source->get().attach_buffer(buffer->get()));
+            const ALuint buffer_id = buffer->get().get_buffer_id();
 
             fail_point_guard guard(point, 1);
 
             m_resource_manager.unload_buffer("test1.wav");
             EXPECT_EQ(m_resource_manager.get_buffer_count(), 0);
+
+            // Web keeps buffers after the device closes
+            if (alIsBuffer(buffer_id))
+            {
+                ASSERT_TRUE(source->get().detach_buffer());
+                alDeleteBuffers(1, &buffer_id);
+            }
         }
+    }
+
+    // Test 3: unload detaches a free source that still holds the buffer, and doesn't free it twice
+    {
+        m_resource_manager.shutdown();
+        ASSERT_TRUE(m_resource_manager.initialize(4));
+        ASSERT_TRUE(upload("test1.wav"));
+        auto buffer = m_resource_manager.get_buffer("test1.wav");
+        std::size_t pool_index;
+        auto source = m_resource_manager.acquire_source(pool_index, sound_priority::medium);
+        ASSERT_TRUE(buffer);
+        ASSERT_TRUE(source);
+        ASSERT_TRUE(source->get().attach_buffer(buffer->get()));
+        const ALuint buffer_id = buffer->get().get_buffer_id();
+        {
+            fail_point_guard guard("Detach Buffer from Source", 1);
+            m_resource_manager.release_source(source.value());
+        }
+        ASSERT_EQ(source->get().get_buffer_id(), buffer_id);
+
+        m_resource_manager.unload_buffer("test1.wav");
+
+        EXPECT_FALSE(alIsBuffer(buffer_id));
+        EXPECT_EQ(m_resource_manager.get_active_source_count(), 0);
     }
 }

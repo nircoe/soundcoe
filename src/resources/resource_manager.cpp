@@ -125,10 +125,14 @@ namespace soundcoe
             for (std::size_t i = 0; i < m_source_pool.size(); ++i)
             {
                 auto &allocation = m_source_pool[i];
-                if (!allocation.m_active || allocation.m_source->get_buffer_id() != buffer_id) continue;
+                auto &source = *allocation.m_source;
+                if (!source.is_created() || source.get_buffer_id() != buffer_id) continue;
 
-                if (auto r = allocation.m_source->detach_buffer(); !r)
+                if (auto r = source.detach_buffer(); !r)
                     logcoe::warning("resource_manager::unload_buffer: Failed to detach Buffer: " + r.error().message);
+
+                // A free source is already in the free list
+                if (!allocation.m_active) continue;
 
                 allocation.m_active = false;
                 m_free_source_indices.push_back(i);
