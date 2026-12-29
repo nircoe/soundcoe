@@ -267,7 +267,8 @@ The two options cannot both be ON.
 ## Error Handling
 
 Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_LOGGING`, off by default). \
-Messages are prefixed `Class::method`.
+Messages are prefixed `Class::method`. \
+OpenAL and ALC errors name the failed call instead, and decoder errors name the file.
 
 Fallible functions return `std::expected<T, error>`. \
 `error_handler::make_error` is the only place an error is created, and it logs once at that point. \
