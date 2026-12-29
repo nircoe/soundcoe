@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <string_view>
 #include <utility>
 
 #if SOUNDCOE_LOGGING
@@ -16,7 +17,7 @@ namespace soundcoe
     {
         namespace
         {
-            [[nodiscard]] std::unexpected<error> not_initialized(const std::string &method)
+            [[nodiscard]] std::unexpected<error> not_initialized(std::string_view method)
             {
                 return std::unexpected(error_handler::make_error(
                     error_code::not_initialized,

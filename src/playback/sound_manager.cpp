@@ -160,7 +160,7 @@ namespace soundcoe
 
             [[nodiscard]] std::expected<audio_map::iterator, error> find_audio(audio_map &active_audio_,
                                                                                std::size_t handle,
-                                                                               const std::string &method)
+                                                                               std::string_view method)
             {
                 auto it = active_audio_.find(handle);
                 if (it == active_audio_.end())
@@ -175,7 +175,7 @@ namespace soundcoe
             std::size_t handle,
             float target_volume,
             float duration,
-            const std::string &method)
+            std::string_view method)
         {
             auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
@@ -193,7 +193,7 @@ namespace soundcoe
         std::expected<void, error> sound_manager::set_audio_volume(
             std::unordered_map<std::size_t, active_audio> &active_audio_,
             std::size_t handle,
-            const std::string &method,
+            std::string_view method,
             float volume,
             float category_master,
             bool category_mute)
@@ -223,7 +223,7 @@ namespace soundcoe
         std::expected<void, error> sound_manager::set_audio_pitch(
             std::unordered_map<std::size_t, active_audio> &active_audio_,
             std::size_t handle,
-            const std::string &method,
+            std::string_view method,
             float pitch,
             float category_pitch)
         {
@@ -241,7 +241,7 @@ namespace soundcoe
             std::unordered_map<std::size_t, active_audio> &active_audio_,
             std::size_t handle,
             property_type type,
-            const std::string &method,
+            std::string_view method,
             const vec3 &value)
         {
             auto found = find_audio(active_audio_, handle, method);
@@ -286,7 +286,7 @@ namespace soundcoe
             std::unordered_map<std::size_t, active_audio> &active_audio_,
             std::size_t handle,
             sound_state operation,
-            const std::string &method)
+            std::string_view method)
         {
             auto found = find_audio(active_audio_, handle, method);
             if (!found) return std::unexpected(found.error());
@@ -316,7 +316,7 @@ namespace soundcoe
 
         void sound_manager::audio_operation_all(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                                 sound_state operation,
-                                                const std::string &method)
+                                                std::string_view method)
         {
             for (auto it = active_audio_.begin(); it != active_audio_.end();)
             {
@@ -328,8 +328,8 @@ namespace soundcoe
                         if (source.is_paused())
                             r = resume_audio(it->second);
                         else
-                            logcoe::warning("sound_manager::" + method + ": handle " + std::to_string(it->first) +
-                                            " is not paused");
+                            logcoe::warning(
+                                std::format("sound_manager::{}: handle {} is not paused", method, it->first));
                         break;
                     case sound_state::paused:
                         r = pause_audio(it->second);
@@ -348,8 +348,8 @@ namespace soundcoe
                 }
 
                 if (!r)
-                    logcoe::warning("sound_manager::" + method + ": Failed to operate on handle - " +
-                                    std::to_string(it->first));
+                    logcoe::warning(
+                        std::format("sound_manager::{}: Failed to operate on handle - {}", method, it->first));
 
                 ++it;
             }
@@ -362,7 +362,7 @@ namespace soundcoe
                                                        float pitch,
                                                        bool loop,
                                                        sound_priority priority,
-                                                       const std::string &method,
+                                                       std::string_view method,
                                                        float master_category_volume,
                                                        float master_category_pitch,
                                                        bool category_mute,
@@ -397,18 +397,18 @@ namespace soundcoe
             // m_base_volume below stays unmuted so unmute can restore it.
             float final_volume = effective_volume(volume, master_category_volume, category_mute);
             if (!(source->get().set_volume(final_volume)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set volume for " + key);
+                logcoe::warning(std::format("sound_manager::{}: Failed to set volume for {}", method, key));
             if (!(source->get().set_pitch(pitch * m_master.m_pitch * master_category_pitch)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set pitch for " + key);
+                logcoe::warning(std::format("sound_manager::{}: Failed to set pitch for {}", method, key));
             if (!(source->get().set_looping(loop)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set looping for " + key);
+                logcoe::warning(std::format("sound_manager::{}: Failed to set looping for {}", method, key));
             // The source keeps these from its last use, so every play writes them.
             if (!(source->get().set_position(position)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set position for " + key);
+                logcoe::warning(std::format("sound_manager::{}: Failed to set position for {}", method, key));
             if (!(source->get().set_velocity(velocity)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set velocity for " + key);
+                logcoe::warning(std::format("sound_manager::{}: Failed to set velocity for {}", method, key));
             if (!(source->get().set_relative(!is_3d)))
-                logcoe::warning("sound_manager::" + method + ": Failed to set relative for " + key);
+                logcoe::warning(std::format("sound_manager::{}: Failed to set relative for {}", method, key));
             if (auto r = source->get().play(); !r)
             {
                 m_resource_manager.release_source(source.value());

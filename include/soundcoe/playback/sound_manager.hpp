@@ -10,6 +10,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace soundcoe
@@ -100,19 +101,19 @@ namespace soundcoe
                 std::size_t handle,
                 float target_volume,
                 float duration,
-                const std::string &method);
+                std::string_view method);
 
             [[nodiscard]] std::expected<void, error> set_audio_volume(
                 std::unordered_map<std::size_t, active_audio> &active_audio_,
                 std::size_t handle,
-                const std::string &method,
+                std::string_view method,
                 float volume,
                 float category_master,
                 bool category_mute);
             [[nodiscard]] std::expected<void, error> set_audio_pitch(
                 std::unordered_map<std::size_t, active_audio> &active_audio_,
                 std::size_t handle,
-                const std::string &method,
+                std::string_view method,
                 float pitch,
                 float category_pitch);
 
@@ -120,7 +121,7 @@ namespace soundcoe
                 std::unordered_map<std::size_t, active_audio> &active_audio_,
                 std::size_t handle,
                 property_type type,
-                const std::string &method,
+                std::string_view method,
                 const vec3 &value);
 
             [[nodiscard]] std::expected<void, error> pause_audio(active_audio &audio);
@@ -130,10 +131,10 @@ namespace soundcoe
                 std::unordered_map<std::size_t, active_audio> &active_audio_,
                 std::size_t handle,
                 sound_state operation,
-                const std::string &method);
+                std::string_view method);
             void audio_operation_all(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                      sound_state operation,
-                                     const std::string &method);
+                                     std::string_view method);
 
             [[nodiscard]] std::expected<void, error> play(std::unordered_map<std::size_t, active_audio> &active_audio_,
                                                           std::size_t handle,
@@ -142,7 +143,7 @@ namespace soundcoe
                                                           float pitch,
                                                           bool loop,
                                                           sound_priority priority,
-                                                          const std::string &method,
+                                                          std::string_view method,
                                                           float master_category_volume,
                                                           float master_category_pitch,
                                                           bool category_mute,

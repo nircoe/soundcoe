@@ -30,7 +30,7 @@ namespace soundcoe
             [[nodiscard]] error make_audio_decode_error(const std::string &filename,
                                                         audio_format format,
                                                         audio_decoder_operation operation);
-            [[nodiscard]] error make_filesystem_error(const std::string &method,
+            [[nodiscard]] error make_filesystem_error(std::string_view method,
                                                       const std::string &path,
                                                       std::error_code ec);
         } // namespace error_handler

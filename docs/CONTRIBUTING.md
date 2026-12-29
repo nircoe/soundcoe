@@ -58,7 +58,7 @@ So are blocks that wait for a sound to end by itself, because
 Names over the filesystem limit fail differently there, so those checks are skipped too. \
 A test that waits for audio has to call `update()` on web.
 
-To run them you need [Emscripten](https://github.com/emscripten-core/emscripten) 3.1.57, Node, Ninja and Chrome:
+To run them you need [Emscripten](https://github.com/emscripten-core/emscripten) 7.0.5, Node, Ninja and Chrome:
 
 ```bash
 emcmake cmake -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DSOUNDCOE_BUILD_TESTS=ON

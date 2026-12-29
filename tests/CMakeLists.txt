@@ -30,11 +30,8 @@ target_link_libraries(soundcoe_tests
 )
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
-    # Emscripten 3.1.57 hides std::jthread without this flag
-    target_compile_options(soundcoe_tests PRIVATE -fexperimental-library)
     target_link_options(soundcoe_tests
         PRIVATE
-            -fexperimental-library
             -sEXIT_RUNTIME
             -sALLOW_MEMORY_GROWTH
     )

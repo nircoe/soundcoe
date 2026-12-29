@@ -109,7 +109,7 @@ namespace soundcoe
                                               to_string(operation)));
             }
 
-            error make_filesystem_error(const std::string &method, const std::string &path, std::error_code ec)
+            error make_filesystem_error(std::string_view method, const std::string &path, std::error_code ec)
             {
                 return make_error(error_code::filesystem_error,
                                   std::format("{}: Failed to check \"{}\": {}", method, path, ec.message()));
