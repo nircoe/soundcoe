@@ -1,6 +1,7 @@
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/utils/math.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <limits>
 
 #define _USE_MATH_DEFINES
@@ -14,6 +15,8 @@ using namespace soundcoe::math;
 //==============================================================================
 //                    MathTests - Math utility functions tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(MathTests, "Math utility functions tests");
 
 class MathTests : public ::testing::Test
 {

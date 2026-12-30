@@ -1,5 +1,6 @@
 #include <soundcoe/core/task_thread.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_helpers.hpp>
 #include <atomic>
 #include <chrono>
@@ -25,6 +26,8 @@ namespace
 //==============================================================================
 //              TaskThreadTests - task queue and periodic step
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(TaskThreadTests, "task queue and periodic step tests");
 
 class TaskThreadTests : public ::testing::Test
 {

@@ -1,5 +1,6 @@
 #include <soundcoe.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_helpers.hpp>
 #include <cstddef>
@@ -45,6 +46,8 @@ namespace
 //==============================================================================
 //                PublicApiTests - public free function tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(PublicApiTests, "public free function tests");
 
 class PublicApiTests : public ::testing::Test
 {

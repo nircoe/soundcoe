@@ -6,6 +6,7 @@
 #include <AL/al.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
@@ -97,6 +98,8 @@ namespace
 //==============================================================================
 //      AudioFrontendTests - handles, scenes and calls from several threads
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(AudioFrontendTests, "handles, scenes and calls from several threads tests");
 
 class AudioFrontendTests : public ::testing::Test
 {

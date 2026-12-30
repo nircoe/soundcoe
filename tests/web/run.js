@@ -3,10 +3,8 @@ const { spawn } = require('child_process');
 
 const [dir, timeout, chrome, ...args] = process.argv.slice(2);
 
-// tests/main.cpp runs the whole suite for an argument it can't read, so refuse those here
-const filter = /^--(suite=.+|test=[^.]+\..+)$/;
-if (!chrome || !(Number(timeout) > 0) || args.length > 1 || !args.every(a => filter.test(a))) {
-  console.error('Usage: node run.js <dir> <timeout seconds> <chrome path> [--suite=NAME | --test=SUITE.TEST]');
+if (!chrome || !(Number(timeout) > 0)) {
+  console.error('Usage: node run.js <dir> <timeout seconds> <chrome path> [test flags]');
   process.exit(1);
 }
 for (const file of ['soundcoe_tests.js', 'soundcoe_tests.wasm']) {

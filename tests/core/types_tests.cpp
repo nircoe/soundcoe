@@ -1,5 +1,6 @@
 #include <soundcoe/core/types.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 
 #define _USE_MATH_DEFINES
 #include <cmath>
@@ -13,6 +14,8 @@ using namespace soundcoe;
 //==============================================================================
 //                    Vec3Tests - vec3 math operations tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(Vec3Tests, "vec3 math operations tests");
 
 class Vec3Tests : public ::testing::Test
 {

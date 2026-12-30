@@ -7,6 +7,7 @@
 #include <AL/al.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
 #include <cstddef>
@@ -23,6 +24,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //         ResourceManagerTests - resource_manager functionality tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(ResourceManagerTests, "source pool and buffer tests");
 
 class ResourceManagerTests : public ::testing::Test
 {

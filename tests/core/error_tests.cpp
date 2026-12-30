@@ -2,6 +2,7 @@
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/core/types.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <expected>
 
 using namespace soundcoe;
@@ -10,6 +11,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //                    ErrorTests - error and to_string tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(ErrorTests, "error type and to_string tests");
 
 class ErrorTests : public ::testing::Test
 {

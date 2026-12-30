@@ -6,6 +6,7 @@
 #include <AL/al.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
@@ -35,6 +36,8 @@ namespace
         return sources;
     }
 } // namespace
+
+TESTCOE_DESCRIBE_SUITE(SoundSourceTests, "SoundSource playback and properties tests");
 
 class SoundSourceTests : public ::testing::Test
 {

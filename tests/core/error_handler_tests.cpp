@@ -4,6 +4,7 @@
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <string>
 #include <system_error>
 
@@ -13,6 +14,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //          ErrorHandlerTests - error_handler functionality tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(ErrorHandlerTests, "ErrorHandler functionality tests");
 
 class ErrorHandlerTests : public ::testing::Test
 {

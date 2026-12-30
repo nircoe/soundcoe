@@ -3,6 +3,7 @@
 #include <AL/alc.h>
 #include <core/al_call.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_fail_points.hpp>
 #include <string>
 
@@ -12,6 +13,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //                 AlCallTests - checked OpenAL and ALC calls
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(AlCallTests, "checked OpenAL and ALC call tests");
 
 class AlCallTests : public ::testing::Test
 {
