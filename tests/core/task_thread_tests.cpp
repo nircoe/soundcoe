@@ -262,6 +262,26 @@ TEST_F(TaskThreadTests, Stop)
         }
         EXPECT_EQ(ran, 1);
     }
+
+    // Test 4: stop waits for tasks another caller is still running
+    {
+        std::atomic<bool> entered = false;
+        std::atomic<bool> finished = false;
+        task_thread tasks(SHORT_PERIOD, idle_step);
+        tasks.post([&]()
+        {
+            entered = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            finished = true;
+        });
+        std::thread caller([&tasks]() { tasks.run_pending(); });
+        EXPECT_TRUE(wait_until([&]() { return entered.load(); }));
+
+        tasks.stop();
+
+        EXPECT_TRUE(finished);
+        caller.join();
+    }
 }
 
 //==============================================================================

@@ -23,7 +23,7 @@ namespace soundcoe
             std::vector<std::function<void()>> m_tasks;
             std::chrono::steady_clock::time_point m_next_step;
             std::chrono::milliseconds m_period;
-            std::thread m_thread;
+            std::jthread m_thread;
             std::condition_variable m_wake;
             std::condition_variable m_task_done;
             std::mutex m_queue_mutex; // guards m_tasks, m_running and m_stopping

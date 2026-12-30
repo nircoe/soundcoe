@@ -1,12 +1,13 @@
 #include <soundcoe/core/error.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/playback/audio_frontend.hpp>
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/utils/paths.hpp>
 #include <AL/al.h>
+#include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
+#include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
 #include <utils/test_helpers.hpp>
 #include <atomic>
@@ -177,15 +178,6 @@ protected:
         return gains;
     }
 
-    // Relies on OpenAL-Soft giving buffers small ids.
-    [[nodiscard]] static int live_buffer_count()
-    {
-        int count = 0;
-        for (ALuint id = 1; id <= 256; ++id)
-            if (alIsBuffer(id)) ++count;
-        return count;
-    }
-
     // Waits for a playing source other than known. Returns 0 when there is none.
     [[nodiscard]] ALuint wait_for_new_source(ALuint known = 0)
     {
@@ -311,7 +303,7 @@ TEST_F(AudioFrontendTests, InitializeErrors)
     // Test 2: the audio device doesn't open, then it does
     {
         {
-            fail_point_guard guard(fail_point::alc_open_device, 1);
+            fail_point_guard guard("Open Audio Device", 1);
             EXPECT_FALSE(m_frontend.initialize(root.string()));
         }
         EXPECT_FALSE(m_frontend.is_initialized());
@@ -322,7 +314,25 @@ TEST_F(AudioFrontendTests, InitializeErrors)
         m_frontend.shutdown();
     }
 
-    // Test 3: no general directory, and a file named general
+    // Test 3: a failed load of general fails initialize, and a retry applies the new source count
+    {
+        {
+            fail_point_guard guard("Scan Scene", 1);
+            expect_error(m_frontend.initialize(root.string(), 1), error_code::filesystem_error);
+        }
+        EXPECT_FALSE(m_frontend.is_initialized());
+
+        ASSERT_TRUE(m_frontend.initialize(root.string(), 2));
+        auto first = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
+        auto second = m_frontend.play_sound("beep.wav", 1.0f, 1.0f, true);
+        ASSERT_TRUE(first);
+        ASSERT_TRUE(second);
+        EXPECT_TRUE(stays_playing(*first));
+        EXPECT_TRUE(stays_playing(*second));
+        m_frontend.shutdown();
+    }
+
+    // Test 4: no general directory, and a file named general
     {
         EXPECT_TRUE(m_frontend.initialize((root / "scene1").string()));
         EXPECT_FALSE(m_frontend.is_scene_loaded("general"));
@@ -825,14 +835,14 @@ TEST_F(AudioFrontendTests, LateFailures)
 
     // Test 3: a file whose upload failed is loaded again by the next play
     {
-        // Its own root with an empty general, so nothing is queued or playing and the upload makes the first check
+        // Its own root with an empty general, so nothing is queued or playing and the next upload is the one that fails
         m_frontend.shutdown();
         const auto directory = create_scene("late_root/general");
         ASSERT_TRUE(m_frontend.initialize((test_audio_files::s_test_root_dir / "late_root").string(), 1));
         // Added after general was loaded, so the first play has to upload it
         std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav", directory / "late.wav");
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Generate buffer", 1);
             auto failed = m_frontend.play_sound("late.wav", 1.0f, 1.0f, true);
             ASSERT_TRUE(failed);
             EXPECT_TRUE(wait_until_sound_is_gone(*failed));
@@ -945,8 +955,6 @@ TEST_F(AudioFrontendTests, SmallCache)
         test_audio_files::create_wav_file(directory / file, WAV_BYTES);
     test_audio_files::create_wav_file(directory / "too_big.wav", 1200000);
     ASSERT_TRUE(m_frontend.initialize((test_audio_files::s_test_root_dir / "small_cache").string(), 4, 1));
-    // Web keeps buffers after the device closes, so earlier failure tests may have left some
-    const int old_buffers = live_buffer_count();
     ASSERT_TRUE(m_frontend.load_scene("scene"));
 
     // Test 1: a.wav evicts b.wav, then b.wav is played in the same frame, and both play
@@ -966,8 +974,7 @@ TEST_F(AudioFrontendTests, SmallCache)
 
         // Once both play, every eviction has run and only their buffers are left
         EXPECT_TRUE(wait_until([]() { return playing_gains().size() == 2; }));
-        EXPECT_TRUE(wait_until([&]() { return live_buffer_count() == old_buffers + 2; }))
-            << live_buffer_count() - old_buffers << " buffers";
+        EXPECT_TRUE(wait_until([]() { return live_buffers().size() == 2; })) << live_buffers().size() << " buffers";
 
         // Files in use are kept, and the new one is refused
         expect_error(m_frontend.play_sound("c.wav"), error_code::resource_exhausted);
@@ -1223,9 +1230,9 @@ TEST_F(AudioFrontendTests, UnloadDuringLoad)
         }
         EXPECT_FALSE(frontend.is_scene_loaded("many"));
         expect_error(frontend.play_sound("0.wav"), error_code::file_not_found);
-        EXPECT_TRUE(wait_until([]() { return live_buffer_count() == 0; }));
+        EXPECT_TRUE(wait_until([]() { return live_buffers().empty(); }));
         // The file that was being decoded during the unload would show up here
-        EXPECT_TRUE(stays_true([]() { return live_buffer_count() == 0; }));
+        EXPECT_TRUE(stays_true([]() { return live_buffers().empty(); }));
     }
 
     // Test 2: the scene loads normally after it
@@ -1428,7 +1435,7 @@ TEST_F(AudioFrontendTests, RelativeRoots)
     ASSERT_TRUE(executable);
     const auto base = *executable;
 #endif
-    const std::filesystem::path name = "soundcoe_relative_root";
+    const std::filesystem::path name = "soundcoe_relative_root_" + test_audio_files::run_suffix();
     std::filesystem::create_directories(base / name / "general" / "sfx");
     std::filesystem::copy_file(test_audio_files::s_general_dir / "beep.wav",
                                base / name / "general" / "sfx" / "beep.wav",
@@ -1469,12 +1476,12 @@ TEST_F(AudioFrontendTests, RelativeRoots)
     {
 #ifndef __EMSCRIPTEN__
         {
-            fail_point_guard guard(fail_point::executable_path, 1);
+            fail_point_guard guard("executable_path", 1);
             expect_error(m_frontend.initialize(name), error_code::filesystem_error);
         }
         EXPECT_FALSE(m_frontend.is_initialized());
         {
-            fail_point_guard guard(fail_point::executable_path, 1);
+            fail_point_guard guard("executable_path", 1);
             EXPECT_TRUE(m_frontend.initialize(base / name));
         }
         m_frontend.shutdown();

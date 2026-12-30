@@ -1,30 +1,40 @@
 #include <soundcoe/core/audio_context.hpp>
 #include <soundcoe/core/error.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <soundcoe/core/types.hpp>
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
 #include <AL/al.h>
+#include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
+#include <algorithm>
 #include <expected>
+#include <initializer_list>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
 
-namespace
-{
-    constexpr int MAX_CALLS = 12;
-} // namespace
-
 //==============================================================================
 //        SoundSourceTests - sound_source playback and properties tests
 //==============================================================================
+
+namespace
+{
+    // Relies on OpenAL-Soft giving sources small ids.
+    std::vector<ALuint> live_sources()
+    {
+        std::vector<ALuint> sources;
+        for (ALuint id = 1; id <= 256; ++id)
+            if (alIsSource(id)) sources.push_back(id);
+        return sources;
+    }
+} // namespace
 
 class SoundSourceTests : public ::testing::Test
 {
@@ -357,35 +367,35 @@ TEST_F(SoundSourceTests, SetterFailures)
         ASSERT_TRUE(source.create());
 
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Volume", 1);
             auto r = source.set_volume(0.5f);
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
             EXPECT_FLOAT_EQ(source.get_volume(), 1.0f);
         }
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Pitch", 1);
             auto r = source.set_pitch(2.0f);
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
             EXPECT_FLOAT_EQ(source.get_pitch(), 1.0f);
         }
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Position", 1);
             auto r = source.set_position(vec3(1.0f, 2.0f, 3.0f));
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
             EXPECT_FLOAT_EQ(source.get_position().x, 0.0f);
         }
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Velocity", 1);
             auto r = source.set_velocity(vec3(1.0f, 2.0f, 3.0f));
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
             EXPECT_FLOAT_EQ(source.get_velocity().x, 0.0f);
         }
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Set Looping", 1);
             auto r = source.set_looping(true);
             ASSERT_FALSE(r);
             EXPECT_EQ(r.error().code, error_code::openal_error);
@@ -404,11 +414,11 @@ TEST_F(SoundSourceTests, SetterFailures)
         ASSERT_TRUE(source.play());
 
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Get Source State", 1);
             EXPECT_EQ(source.get_state(), sound_state::initial);
         }
         {
-            fail_point_guard guard(fail_point::al_get_error, 1);
+            fail_point_guard guard("Get Buffer Id", 1);
             EXPECT_EQ(source.get_buffer_id(), 0);
         }
         EXPECT_EQ(source.get_buffer_id(), buffer.get_buffer_id());
@@ -420,22 +430,24 @@ TEST_F(SoundSourceTests, LifecycleFailures)
     std::string filename = (test_audio_files::s_test_sub_dir1 / "test1.wav").string();
     sound_buffer buffer;
     ASSERT_TRUE(load_file(buffer, filename));
+    // The calls a destroy makes on a playing source
+    const char *destroy_points[] = {"Get Source State", "Stop Source", "Detach Buffer from Source", "Delete Source"};
 
     // Test 1: create fails at the generate step and at each property it sets
     {
-        int failed_runs = count_failed_runs(MAX_CALLS, [](int nth_call)
+        for (const char *point : {"Generate Source", "Set Volume", "Set Pitch", "Set Looping"})
         {
+            SCOPED_TRACE(point);
             sound_source source;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
-            return source.create().has_value();
-        });
-        EXPECT_EQ(failed_runs, 4);
+            fail_point_guard guard(point, 1);
+            EXPECT_FALSE(source.create());
+        }
     }
 
     // Test 2: attach on a source that isn't created yet fails when creating it fails
     {
         sound_source source;
-        fail_point_guard guard(fail_point::al_get_error, 1);
+        fail_point_guard guard("Generate Source", 1);
 
         auto r = source.attach_buffer(buffer);
 
@@ -443,89 +455,81 @@ TEST_F(SoundSourceTests, LifecycleFailures)
         EXPECT_EQ(r.error().code, error_code::openal_error);
     }
 
-    // Test 3: attach fails at the detach of the old buffer or at the new attach
+    // Test 3: attach fails at the old buffer query, at its detach or at the new attach
     {
         sound_buffer other;
         ASSERT_TRUE(load_file(other, (test_audio_files::s_test_sub_dir1 / "test2.wav").string()));
 
-        int failed_runs = count_failed_runs(MAX_CALLS, [&](int nth_call)
+        for (const char *point : {"Get Attached Buffer", "Detach Buffer from Source", "Attach Buffer to Source"})
         {
+            SCOPED_TRACE(point);
             sound_source source;
-            if (!source.attach_buffer(buffer)) return false;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
-            return source.attach_buffer(other).has_value();
-        });
-        EXPECT_GE(failed_runs, 2);
+            ASSERT_TRUE(source.attach_buffer(buffer));
+            fail_point_guard guard(point, 1);
+            EXPECT_FALSE(source.attach_buffer(other));
+        }
     }
 
     // Test 4: play, pause and stop each report a failed OpenAL call
     {
-        int play_failures = count_failed_runs(MAX_CALLS, [&](int nth_call)
+        sound_source source;
+        ASSERT_TRUE(source.attach_buffer(buffer));
+        ASSERT_TRUE(source.set_looping(true));
         {
-            sound_source source;
-            if (!source.attach_buffer(buffer)) return false;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
-            return source.play().has_value();
-        });
-        EXPECT_GE(play_failures, 1);
-
-        int pause_failures = count_failed_runs(MAX_CALLS, [&](int nth_call)
+            fail_point_guard guard("Play Source", 1);
+            EXPECT_FALSE(source.play());
+        }
+        ASSERT_TRUE(source.play());
         {
-            sound_source source;
-            if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
-            return source.pause().has_value();
-        });
-        EXPECT_GE(pause_failures, 1);
-
-        int stop_failures = count_failed_runs(MAX_CALLS, [&](int nth_call)
+            fail_point_guard guard("Pause Source", 1);
+            EXPECT_FALSE(source.pause());
+        }
         {
-            sound_source source;
-            if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
-            return source.stop().has_value();
-        });
-        EXPECT_GE(stop_failures, 1);
+            fail_point_guard guard("Stop Source", 1);
+            EXPECT_FALSE(source.stop());
+        }
     }
 
-    // Test 5: detach reports a failed attach call and still tries to stop a playing source
+    // Test 5: detach reports a failed detach call and still stops a playing source
     {
-        int failed_runs = count_failed_runs(MAX_CALLS, [&](int nth_call)
-        {
-            sound_source source;
-            if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
-            return source.detach_buffer().has_value();
-        });
-        EXPECT_GE(failed_runs, 1);
+        sound_source source;
+        ASSERT_TRUE(source.attach_buffer(buffer));
+        ASSERT_TRUE(source.set_looping(true));
+        ASSERT_TRUE(source.play());
+
+        fail_point_guard guard("Detach Buffer from Source", 1);
+        EXPECT_FALSE(source.detach_buffer());
+        EXPECT_TRUE(source.is_stopped());
     }
 
     // Test 6: destroy always resets the source, and reports only the failed delete
     {
-        int failed_runs = count_failed_runs(MAX_CALLS, [&](int nth_call)
+        for (const char *point : destroy_points)
         {
+            SCOPED_TRACE(point);
             sound_source source;
-            if (!source.attach_buffer(buffer) || !source.set_looping(true) || !source.play()) return false;
-            fail_point_guard guard(fail_point::al_get_error, nth_call);
-            bool destroyed = source.destroy().has_value();
+            ASSERT_TRUE(source.attach_buffer(buffer));
+            ASSERT_TRUE(source.set_looping(true));
+            ASSERT_TRUE(source.play());
+
+            fail_point_guard guard(point, 1);
+            EXPECT_EQ(source.destroy().has_value(), std::string_view(point) != "Delete Source");
             EXPECT_FALSE(source.is_created());
             EXPECT_EQ(source.get_source_id(), 0);
-            return destroyed;
-        });
-        EXPECT_EQ(failed_runs, 1);
+        }
     }
 
     // Test 7: a failing destroy inside the destructor and move assignment is only logged
     {
-        for (int nth_call = 1; nth_call <= MAX_CALLS; ++nth_call)
+        for (const char *point : destroy_points)
         {
-            SCOPED_TRACE(nth_call);
+            SCOPED_TRACE(point);
             {
                 sound_source source;
                 ASSERT_TRUE(source.attach_buffer(buffer));
                 ASSERT_TRUE(source.set_looping(true));
                 ASSERT_TRUE(source.play());
-                arm_fail_point(fail_point::al_get_error, nth_call);
+                arm_fail_point(point, 1);
             }
             disarm_fail_points();
 
@@ -537,10 +541,42 @@ TEST_F(SoundSourceTests, LifecycleFailures)
             ASSERT_TRUE(other.create());
             ALuint other_id = other.get_source_id();
             {
-                fail_point_guard guard(fail_point::al_get_error, nth_call);
+                fail_point_guard guard(point, 1);
                 target = std::move(other);
             }
             EXPECT_EQ(target.get_source_id(), other_id);
         }
+    }
+
+    // Test 8: an earlier OpenAL error fails the generate check, and the new source is deleted
+    {
+        const auto old_sources = live_sources();
+        sound_source source;
+        alSourcei(999999, AL_BUFFER, 0);
+
+        auto r = source.create();
+
+        ASSERT_FALSE(r);
+        EXPECT_NE(r.error().message.find("Generate Source"), std::string::npos);
+        EXPECT_FALSE(source.is_created());
+        EXPECT_EQ(source.get_source_id(), 0);
+        EXPECT_EQ(live_sources(), old_sources);
+    }
+
+    // Test 9: a failed delete after a failed generate check keeps the generate error
+    {
+        const auto old_sources = live_sources();
+        sound_source source;
+        fail_point_guard guard("Delete Unchecked Source", 1);
+        alSourcei(999999, AL_BUFFER, 0);
+
+        auto r = source.create();
+
+        ASSERT_FALSE(r);
+        EXPECT_NE(r.error().message.find("Generate Source"), std::string::npos);
+        EXPECT_FALSE(is_armed("Delete Unchecked Source"));
+        // Web keeps sources after the device closes
+        for (ALuint id : live_sources())
+            if (std::ranges::find(old_sources, id) == old_sources.end()) alDeleteSources(1, &id);
     }
 }

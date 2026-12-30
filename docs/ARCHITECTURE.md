@@ -123,7 +123,9 @@ Otherwise the lowest-priority, oldest source is stopped and taken, unless every 
 - **audio_context**: OpenAL device and context management
 - **error_handler**: Creates and logs `error` values (`make_error`)
 - **error**: `error_code` enum and the `error` struct (code and message), in `core/error.hpp`
-- **fail_point**: Test-only hook that makes chosen OpenAL calls fail. \
+- **al_call**: Every OpenAL and ALC call goes through `al_call`, `alc_call` or `alc_current_context`, which return
+  `std::expected`
+- **fail_point**: Test-only hook that makes a call fail by its name. \
   Compiled in when `SOUNDCOE_BUILD_TESTS=ON`
 - **Types**: 3D math (vec3) and audio enumerations
 
@@ -265,7 +267,8 @@ The two options cannot both be ON.
 ## Error Handling
 
 Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_LOGGING`, off by default). \
-Messages are prefixed `Class::method`.
+Messages are prefixed `Class::method`. \
+OpenAL and ALC errors name the failed call instead, and decoder errors name the file.
 
 Fallible functions return `std::expected<T, error>`. \
 `error_handler::make_error` is the only place an error is created, and it logs once at that point. \

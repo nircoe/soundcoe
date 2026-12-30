@@ -14,6 +14,7 @@ int print_help()
     std::cout << std::endl;
     std::cout << "Available test suites:" << std::endl;
     std::cout << "  PublicApiTests           - public free function tests" << std::endl;
+    std::cout << "  AlCallTests              - checked OpenAL and ALC call tests" << std::endl;
     std::cout << "  AudioContextTests        - AudioContext singleton and initialization tests" << std::endl;
     std::cout << "  AudioContextFailureTests - AudioContext failure path tests" << std::endl;
     std::cout << "  ErrorHandlerTests        - ErrorHandler functionality tests" << std::endl;
@@ -49,7 +50,7 @@ int main(int argc, char **argv)
     std::cout << "===================================================" << std::endl;
     std::cout << std::endl;
     std::cout << "Comprehensive testing for soundcoe audio library." << std::endl;
-    std::cout << "Testing Core Layer: AudioContext, ErrorHandler, Error, TaskThread, Types (Vec3)" << std::endl;
+    std::cout << "Testing Core Layer: AlCall, AudioContext, ErrorHandler, Error, TaskThread, Types (Vec3)" << std::endl;
     std::cout << "Testing Resources Layer: ResourceManager, SoundBuffer, SoundSource, AudioData, CacheIndex"
               << std::endl;
     std::cout << "Testing Utils Layer: Math utility functions" << std::endl;

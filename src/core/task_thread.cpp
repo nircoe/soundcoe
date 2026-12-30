@@ -81,8 +81,8 @@ namespace soundcoe
             if (m_running) return;
 
             m_stopping = false;
-            m_thread = std::thread([this]() { thread_loop(); });
-            m_running = true; // last, because std::thread throws when the system has no thread to give
+            m_thread = std::jthread([this]() { thread_loop(); });
+            m_running = true; // last, because std::jthread throws when the system has no thread to give
         }
 
         void task_thread::post(std::function<void()> task)
@@ -136,8 +136,11 @@ namespace soundcoe
             }
 
             // Also picks up a task posted between the thread's last look at the queue and the join.
-            while (has_tasks())
+            // At least once, to wait for a caller that already took tasks off the queue.
+            do
+            {
                 run_once(false);
+            } while (has_tasks());
         }
     } // namespace internal
 } // namespace soundcoe

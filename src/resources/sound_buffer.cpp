@@ -1,6 +1,7 @@
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe_config.hpp>
+#include <core/al_call.hpp>
 #include <utility>
 
 #if SOUNDCOE_LOGGING
@@ -13,18 +14,20 @@ namespace soundcoe
     {
         std::expected<void, error> sound_buffer::generate_buffer(const void *data)
         {
-            alGenBuffers(1, &m_buffer_id);
-            if (auto r = error_handler::check_openal_error("Generate buffer"); !r) return r;
+            auto result = al_call("Generate buffer", alGenBuffers, 1, &m_buffer_id);
+            if (result)
+                result = al_call("Buffer Data", alBufferData, m_buffer_id, m_format, data, m_size, m_sample_rate);
 
-            alBufferData(m_buffer_id, m_format, data, m_size, m_sample_rate);
-            if (auto r = error_handler::check_openal_error("Buffer Data"); !r)
+            // The check after the generate can fail on an earlier error, with the id already made
+            if (!result && m_buffer_id != 0)
             {
-                alDeleteBuffers(1, &m_buffer_id);
+                if (auto deleted = al_call("Delete Unfilled Buffer", alDeleteBuffers, 1, &m_buffer_id); !deleted)
+                    logcoe::warning("sound_buffer::generate_buffer: Failed to delete the buffer: " +
+                                    deleted.error().message);
                 m_buffer_id = 0;
-                return r;
             }
 
-            return {};
+            return result;
         }
 
         sound_buffer::sound_buffer() { }
@@ -122,7 +125,8 @@ namespace soundcoe
         {
             if (!m_loaded || !m_buffer_id) return;
 
-            alDeleteBuffers(1, &m_buffer_id);
+            if (auto r = al_call("Unload Buffer", alDeleteBuffers, 1, &m_buffer_id); !r)
+                logcoe::warning("sound_buffer::unload: Failed to delete the buffer: " + r.error().message);
             m_buffer_id = 0;
             m_loaded = false;
         }

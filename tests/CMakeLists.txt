@@ -6,6 +6,7 @@ soundcoe_ignore_external_warnings(gmock_main)
 add_executable(soundcoe_tests
     main.cpp
     soundcoe_tests.cpp
+    core/al_call_tests.cpp
     core/audio_context_tests.cpp
     core/error_handler_tests.cpp
     core/error_tests.cpp
@@ -29,11 +30,8 @@ target_link_libraries(soundcoe_tests
 )
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
-    # Emscripten 3.1.57 hides std::jthread without this flag
-    target_compile_options(soundcoe_tests PRIVATE -fexperimental-library)
     target_link_options(soundcoe_tests
         PRIVATE
-            -fexperimental-library
             -sEXIT_RUNTIME
             -sALLOW_MEMORY_GROWTH
     )
@@ -44,6 +42,7 @@ endif()
 target_include_directories(soundcoe_tests
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
+        ${PROJECT_SOURCE_DIR}/src
 )
 
 soundcoe_enable_strict_warnings(soundcoe_tests)

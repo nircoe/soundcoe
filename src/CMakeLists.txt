@@ -19,6 +19,11 @@ add_library(soundcoe STATIC ${sources})
 
 soundcoe_enable_strict_warnings(soundcoe)
 
+target_include_directories(soundcoe
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
 if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
     target_link_libraries(soundcoe
         PUBLIC

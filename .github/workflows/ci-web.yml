@@ -20,15 +20,15 @@ jobs:
         include:
           - name: "Linux (Ubuntu) Host"
             os: ubuntu-latest
-            emsdk-version: '3.1.57'
+            emsdk-version: '7.0.5'
 
           - name: "Windows Host"
             os: windows-latest
-            emsdk-version: '3.1.57'
+            emsdk-version: '7.0.5'
 
           - name: "macOS Host"
             os: macos-latest
-            emsdk-version: '3.1.57'
+            emsdk-version: '7.0.5'
 
     steps:
     - name: Checkout repository

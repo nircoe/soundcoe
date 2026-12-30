@@ -1,11 +1,9 @@
 #include <soundcoe/core/audio_context.hpp>
 #include <soundcoe/core/error.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe/core/fail_point.hpp>
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <gtest/gtest.h>
-#include <utils/test_fail_points.hpp>
 #include <string>
 #include <system_error>
 
@@ -55,7 +53,7 @@ TEST_F(ErrorHandlerTests, CheckOpenALError)
 {
     // Test 1: no pending error is a success
     {
-        error_handler::clear_openal_error();
+        static_cast<void>(alGetError());
         EXPECT_TRUE(error_handler::check_openal_error("Test Operation").has_value());
     }
 
@@ -81,7 +79,7 @@ TEST_F(ErrorHandlerTests, CheckALCError)
 {
     // Test 1: no pending error is a success
     {
-        error_handler::clear_alc_error(m_audio_context.get_device());
+        static_cast<void>(alcGetError(m_audio_context.get_device()));
         EXPECT_TRUE(error_handler::check_alc_error(m_audio_context.get_device(), "Test Operation").has_value());
     }
 
@@ -94,53 +92,6 @@ TEST_F(ErrorHandlerTests, CheckALCError)
         EXPECT_EQ(r.error().code, error_code::alc_error);
         EXPECT_NE(r.error().message.find("ALC_INVALID_ENUM"), std::string::npos);
         EXPECT_NE(r.error().message.find("Test Operation"), std::string::npos);
-    }
-}
-
-TEST_F(ErrorHandlerTests, ClearErrorFunctions)
-{
-    alSourcei(999999, AL_BUFFER, 0);
-    ALenum al_error = error_handler::clear_openal_error();
-    EXPECT_EQ(al_error, AL_INVALID_NAME);
-
-    ALenum second_al_call = error_handler::clear_openal_error();
-    EXPECT_EQ(second_al_call, AL_NO_ERROR);
-
-    alcGetString(m_audio_context.get_device(), 999999);
-    ALCenum alc_error = error_handler::clear_alc_error(m_audio_context.get_device());
-    EXPECT_EQ(alc_error, ALC_INVALID_ENUM);
-
-    ALCenum second_alc_call = error_handler::clear_alc_error(m_audio_context.get_device());
-    EXPECT_EQ(second_alc_call, ALC_NO_ERROR);
-}
-
-TEST_F(ErrorHandlerTests, InjectedFailures)
-{
-    // Test 1: an injected AL failure reads as an AL error once, then checks pass again
-    {
-        error_handler::clear_openal_error();
-        fail_point_guard guard(fail_point::al_get_error, 1);
-
-        auto r = error_handler::check_openal_error("Test Operation");
-        ASSERT_FALSE(r);
-        EXPECT_EQ(r.error().code, error_code::openal_error);
-        EXPECT_NE(r.error().message.find("AL_INVALID_OPERATION"), std::string::npos);
-
-        EXPECT_TRUE(error_handler::check_openal_error("Test Operation").has_value());
-    }
-
-    // Test 2: an injected ALC failure reads as an ALC error once, then checks pass again
-    {
-        ALCdevice *device = m_audio_context.get_device();
-        error_handler::clear_alc_error(device);
-        fail_point_guard guard(fail_point::alc_get_error, 1);
-
-        auto r = error_handler::check_alc_error(device, "Test Operation");
-        ASSERT_FALSE(r);
-        EXPECT_EQ(r.error().code, error_code::alc_error);
-        EXPECT_NE(r.error().message.find("ALC_INVALID_VALUE"), std::string::npos);
-
-        EXPECT_TRUE(error_handler::check_alc_error(device, "Test Operation").has_value());
     }
 }
 

@@ -15,6 +15,7 @@
 #include <initializer_list>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -123,48 +124,48 @@ namespace soundcoe
             using start_function = std::function<void(std::size_t handle, const std::string &key)>;
             [[nodiscard]] std::expected<std::size_t, error> play(playback_table &table,
                                                                  const std::string &filename,
-                                                                 const std::string &method,
+                                                                 std::string_view method,
                                                                  start_function start);
 
             using check_function = std::function<std::expected<void, error>(playback_entry &entry)>;
             // Posts command only when the handle exists and check accepts it. check may also set the new state.
             [[nodiscard]] std::expected<void, error> control(playback_table &table,
                                                              std::size_t handle,
-                                                             const std::string &method,
+                                                             std::string_view method,
                                                              const check_function &check,
                                                              std::function<void()> command);
             [[nodiscard]] std::expected<void, error> pause(playback_table &table,
                                                            std::size_t handle,
-                                                           const std::string &method,
+                                                           std::string_view method,
                                                            std::function<void()> command);
             [[nodiscard]] std::expected<void, error> resume(playback_table &table,
                                                             std::size_t handle,
-                                                            const std::string &method,
+                                                            std::string_view method,
                                                             std::function<void()> command);
             [[nodiscard]] std::expected<void, error> stop(playback_table &table,
                                                           std::size_t handle,
-                                                          const std::string &method,
+                                                          std::string_view method,
                                                           std::function<void()> command);
             [[nodiscard]] std::expected<void, error> set_volume(playback_table &table,
                                                                 std::size_t handle,
                                                                 float volume,
-                                                                const std::string &method,
+                                                                std::string_view method,
                                                                 std::function<void()> command);
             [[nodiscard]] std::expected<void, error> set_pitch(playback_table &table,
                                                                std::size_t handle,
                                                                float pitch,
-                                                               const std::string &method,
+                                                               std::string_view method,
                                                                std::function<void()> command);
             [[nodiscard]] std::expected<void, error> fade_to_volume(playback_table &table,
                                                                     std::size_t handle,
                                                                     float target_volume,
                                                                     float duration,
-                                                                    const std::string &method,
+                                                                    std::string_view method,
                                                                     std::function<void()> command);
             [[nodiscard]] std::expected<bool, error> is_in_state(const playback_table &table,
                                                                  std::size_t handle,
                                                                  sound_state state,
-                                                                 const std::string &method);
+                                                                 std::string_view method);
 
             void change_all(std::initializer_list<playback_table *> tables,
                             sound_state from,
@@ -175,7 +176,7 @@ namespace soundcoe
             // values are the new vectors, refused when one isn't finite.
             [[nodiscard]] std::expected<void, error> change_listener(std::initializer_list<vec3> values,
                                                                      const std::function<void()> &store,
-                                                                     const std::string &method,
+                                                                     std::string_view method,
                                                                      std::function<void()> command);
 
             // The step of m_task_thread.

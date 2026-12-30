@@ -2,6 +2,7 @@
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/utils/paths.hpp>
 #include <soundcoe_config.hpp>
+#include <core/fail_point.hpp>
 #include <algorithm>
 #include <cassert>
 #include <format>
@@ -53,6 +54,7 @@ namespace soundcoe
             auto directory = scene_path(audio_root, *scene);
             std::error_code ec;
             bool is_directory = std::filesystem::exists(directory, ec) && std::filesystem::is_directory(directory, ec);
+            if (should_fail("Scan Scene")) ec = std::make_error_code(std::errc::io_error);
             if (ec)
                 return std::unexpected(error_handler::make_filesystem_error("cache_index::scan_scene", scene_name, ec));
             if (!is_directory)

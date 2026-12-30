@@ -25,19 +25,19 @@ namespace soundcoe
             constexpr std::chrono::milliseconds STEP_PERIOD(10);
 
             [[nodiscard]] std::unexpected<error> make_unexpected(error_code code,
-                                                                 const std::string &method,
+                                                                 std::string_view method,
                                                                  const std::string &message)
             {
                 return std::unexpected(
                     error_handler::make_error(code, std::format("audio_frontend::{}: {}", method, message)));
             }
 
-            [[nodiscard]] std::unexpected<error> not_initialized(const std::string &method)
+            [[nodiscard]] std::unexpected<error> not_initialized(std::string_view method)
             {
                 return make_unexpected(error_code::not_initialized, method, "soundcoe is not initialized");
             }
 
-            [[nodiscard]] std::unexpected<error> bad_duration(const std::string &method)
+            [[nodiscard]] std::unexpected<error> bad_duration(std::string_view method)
             {
                 return make_unexpected(error_code::invalid_argument, method, "Fade duration must be positive");
             }
@@ -190,7 +190,7 @@ namespace soundcoe
 
         std::expected<std::size_t, error> audio_frontend::play(playback_table &table,
                                                                const std::string &filename,
-                                                               const std::string &method,
+                                                               std::string_view method,
                                                                start_function start)
         {
             std::unique_lock lock(m_state_mutex);
@@ -238,7 +238,7 @@ namespace soundcoe
 
         std::expected<void, error> audio_frontend::control(playback_table &table,
                                                            std::size_t handle,
-                                                           const std::string &method,
+                                                           std::string_view method,
                                                            const check_function &check,
                                                            std::function<void()> command)
         {
@@ -259,7 +259,7 @@ namespace soundcoe
 
         std::expected<void, error> audio_frontend::pause(playback_table &table,
                                                          std::size_t handle,
-                                                         const std::string &method,
+                                                         std::string_view method,
                                                          std::function<void()> command)
         {
             auto check = [](playback_entry &entry) -> std::expected<void, error>
@@ -273,7 +273,7 @@ namespace soundcoe
 
         std::expected<void, error> audio_frontend::resume(playback_table &table,
                                                           std::size_t handle,
-                                                          const std::string &method,
+                                                          std::string_view method,
                                                           std::function<void()> command)
         {
             auto check = [&method](playback_entry &entry) -> std::expected<void, error>
@@ -289,7 +289,7 @@ namespace soundcoe
 
         std::expected<void, error> audio_frontend::stop(playback_table &table,
                                                         std::size_t handle,
-                                                        const std::string &method,
+                                                        std::string_view method,
                                                         std::function<void()> command)
         {
             return run_locked([&]() -> std::expected<void, error>
@@ -305,7 +305,7 @@ namespace soundcoe
         std::expected<void, error> audio_frontend::set_volume(playback_table &table,
                                                               std::size_t handle,
                                                               float volume,
-                                                              const std::string &method,
+                                                              std::string_view method,
                                                               std::function<void()> command)
         {
             auto check = [volume, &method](playback_entry &) -> std::expected<void, error>
@@ -320,7 +320,7 @@ namespace soundcoe
         std::expected<void, error> audio_frontend::set_pitch(playback_table &table,
                                                              std::size_t handle,
                                                              float pitch,
-                                                             const std::string &method,
+                                                             std::string_view method,
                                                              std::function<void()> command)
         {
             auto check = [pitch, &method](playback_entry &) -> std::expected<void, error>
@@ -336,7 +336,7 @@ namespace soundcoe
                                                                   std::size_t handle,
                                                                   float target_volume,
                                                                   float duration,
-                                                                  const std::string &method,
+                                                                  std::string_view method,
                                                                   std::function<void()> command)
         {
             auto check = [target_volume, duration, &method](playback_entry &entry) -> std::expected<void, error>
@@ -355,7 +355,7 @@ namespace soundcoe
         std::expected<bool, error> audio_frontend::is_in_state(const playback_table &table,
                                                                std::size_t handle,
                                                                sound_state state,
-                                                               const std::string &method)
+                                                               std::string_view method)
         {
             std::scoped_lock lock(m_state_mutex);
 
@@ -408,7 +408,7 @@ namespace soundcoe
 
         std::expected<void, error> audio_frontend::change_listener(std::initializer_list<vec3> values,
                                                                    const std::function<void()> &store,
-                                                                   const std::string &method,
+                                                                   std::string_view method,
                                                                    std::function<void()> command)
         {
             return run_locked([&]() -> std::expected<void, error>
@@ -500,7 +500,7 @@ namespace soundcoe
 
             if (m_use_thread)
             {
-                // std::thread can only report a failure by throwing, and nothing may be thrown out of initialize()
+                // std::jthread can only report a failure by throwing, and nothing may be thrown out of initialize()
                 try
                 {
                     m_task_thread.start();
