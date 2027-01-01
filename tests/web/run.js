@@ -15,16 +15,14 @@ for (const file of ['soundcoe_tests.js', 'soundcoe_tests.wasm']) {
 }
 
 // Every printed line as its own request is too slow, so lines go in batches. The flush timer can't fire while
-// tests run, so it also flushes after the last row of a testcoe grid that shows a running test (yellow R).
+// tests run, so a new line also flushes a batch older than 500 ms.
 const page = `<!doctype html><script>
-let lines = [], lastFlush = 0, rows = 0, gridRows = 0, running = false;
+let lines = [], lastFlush = 0;
 const post = (url, body) => { const x = new XMLHttpRequest(); x.open('POST', url, false); x.send(body); };
 const flush = () => { if (lines.length) post('/log', lines.join('\\n') + '\\n'); lines = []; lastFlush = performance.now(); };
 const print = line => {
   lines.push(line);
-  if (line.startsWith('\\x1b[H\\x1b[J')) { gridRows = rows; rows = 0; running = false; }
-  if (/\\(\\d+\\/\\d+\\)$/.test(line)) { rows++; running ||= line.includes('\\x1b[33mR'); }
-  if ((running && rows === gridRows) || performance.now() - lastFlush > 500) flush();
+  if (performance.now() - lastFlush > 500) flush();
 };
 const done = code => { flush(); post('/exit', String(code)); };
 const fail = error => { print('ERROR ' + error); done(1); };
