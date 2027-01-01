@@ -1,5 +1,6 @@
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_fail_points.hpp>
 
 using namespace soundcoe::internal;
@@ -7,6 +8,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //             FailPointTests - failure injection hook tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(FailPointTests, "failure injection hook tests");
 
 class FailPointTests : public ::testing::Test
 {

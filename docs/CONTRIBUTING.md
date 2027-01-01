@@ -133,6 +133,7 @@ EXPECT_EQ(r.error().code, error_code::invalid_handle);
 ### Testing Guidelines
 - Tests mirror the header layout: `tests/<dir>/<name>_tests.cpp` for `include/soundcoe/<dir>/<name>.hpp`, or for
   `src/<dir>/<name>.hpp` when the header is internal
+- Describe a new fixture with `TESTCOE_DESCRIBE_SUITE` in its test file, `--help` shows it
 - `SoundManagerTests` drive `sound_manager` directly, with no audio thread. \
   Fail point tests of playback belong there,
   because a running audio thread also makes OpenAL calls, so "fail call N" would be random

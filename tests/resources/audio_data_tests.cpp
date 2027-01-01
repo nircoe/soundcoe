@@ -2,6 +2,7 @@
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/utils/paths.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_bytes.hpp>
 #include <utils/test_audio_files.hpp>
 #include <cstddef>
@@ -67,6 +68,8 @@ namespace
 //==============================================================================
 //             AudioDataTests - audio_data decoder failure tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(AudioDataTests, "AudioData decoder failure tests");
 
 class AudioDataTests : public ::testing::Test
 {

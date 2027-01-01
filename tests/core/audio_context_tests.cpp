@@ -2,6 +2,7 @@
 #include <AL/alc.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_fail_points.hpp>
 #include <string_view>
 
@@ -11,6 +12,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //       AudioContextTests - audio_context singleton and initialization tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(AudioContextTests, "AudioContext singleton and initialization tests");
 
 class AudioContextTests : public ::testing::Test
 {
@@ -69,6 +72,8 @@ TEST_F(AudioContextTests, Reinitialize)
 //==============================================================================
 //               AudioContextFailureTests - failure path tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(AudioContextFailureTests, "AudioContext failure path tests");
 
 class AudioContextFailureTests : public ::testing::Test
 {

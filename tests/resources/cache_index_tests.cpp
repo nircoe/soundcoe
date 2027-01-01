@@ -3,6 +3,7 @@
 #include <soundcoe/resources/cache_index.hpp>
 #include <soundcoe/utils/paths.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <algorithm>
 #include <cstddef>
@@ -26,6 +27,8 @@ namespace
 //==============================================================================
 //             CacheIndexTests - scenes, file lookup and eviction
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(CacheIndexTests, "scenes, file lookup and eviction tests");
 
 class CacheIndexTests : public ::testing::Test
 {

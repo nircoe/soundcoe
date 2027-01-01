@@ -4,6 +4,7 @@
 #include <AL/al.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_buffers.hpp>
 #include <utils/test_fail_points.hpp>
@@ -20,6 +21,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //         SoundBufferTests - sound_buffer loading and management tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(SoundBufferTests, "SoundBuffer loading and management tests");
 
 class SoundBufferTests : public ::testing::Test
 {

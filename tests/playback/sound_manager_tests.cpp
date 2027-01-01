@@ -5,6 +5,7 @@
 #include <AL/al.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
+#include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_fail_points.hpp>
 #include <utils/test_helpers.hpp>
@@ -25,6 +26,8 @@ using namespace soundcoe::internal;
 //==============================================================================
 //             SoundManagerTests - SoundManager functionality tests
 //==============================================================================
+
+TESTCOE_DESCRIBE_SUITE(SoundManagerTests, "SoundManager high-level audio management tests");
 
 class SoundManagerTests : public ::testing::Test
 {
