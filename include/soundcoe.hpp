@@ -29,7 +29,7 @@ namespace soundcoe
         std::string music_subdir = "music";
         std::size_t max_sources = 64;
         std::size_t max_cache_size_mb = UNLIMITED_CACHE;
-        LogLevel level = LogLevel::DEBUG;
+        log_level level = log_level::warning;
     };
 
     /**
@@ -50,7 +50,7 @@ namespace soundcoe
                                                         std::size_t max_cache_size_mb = UNLIMITED_CACHE,
                                                         const std::string &sound_subdir = "sfx",
                                                         const std::string &music_subdir = "music",
-                                                        LogLevel level = LogLevel::DEBUG);
+                                                        log_level level = log_level::warning);
 
     /**
      * Starts soundcoe with the settings from an init_config and loads the optional "general" folder under its

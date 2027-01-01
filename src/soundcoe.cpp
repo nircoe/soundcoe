@@ -1,12 +1,7 @@
 #include <soundcoe.hpp>
 #include <soundcoe/playback/audio_frontend.hpp>
-#include <soundcoe_config.hpp>
 #include <cstddef>
 #include <utility>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -34,7 +29,7 @@ namespace soundcoe
                                           std::size_t max_cache_size_mb,
                                           const std::string &sound_subdir,
                                           const std::string &music_subdir,
-                                          LogLevel level)
+                                          log_level level)
     {
         return internal::get_audio_frontend_instance().initialize(audio_root_directory, max_sources, max_cache_size_mb,
                                                                   sound_subdir, music_subdir, level);

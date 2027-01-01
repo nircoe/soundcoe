@@ -17,8 +17,8 @@ function(soundcoe_fetch_logcoe)
 
     FetchContent_Declare(
         logcoe
-        URL https://github.com/nircoe/logcoe/archive/refs/tags/v0.1.1.tar.gz
-        URL_HASH SHA256=03401971fa4f0dc23a2d4f780eaa89844da62206e5d0e27f6c89ceb31208e200
+        URL https://github.com/nircoe/logcoe/archive/refs/tags/v0.2.0.tar.gz
+        URL_HASH SHA256=9e4056ba2c24ddb7a28ff3fd70e3a93e00649171f558306c7def98c89b8a939a
     )
     FetchContent_MakeAvailable(logcoe)
     soundcoe_ignore_external_warnings(logcoe)

@@ -204,7 +204,7 @@ namespace soundcoe
                                                                 std::size_t max_cache_size_mb = UNLIMITED_CACHE,
                                                                 const std::string &sound_subdir = "sfx",
                                                                 const std::string &music_subdir = "music",
-                                                                LogLevel level = LogLevel::DEBUG);
+                                                                log_level level = log_level::warning);
             void shutdown();
             [[nodiscard]] bool is_initialized();
 

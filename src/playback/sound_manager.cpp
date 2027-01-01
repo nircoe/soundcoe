@@ -2,17 +2,13 @@
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
-#include <soundcoe_config.hpp>
 #include <AL/al.h>
 #include <core/al_call.hpp>
+#include <core/log.hpp>
 #include <algorithm>
 #include <format>
 #include <initializer_list>
 #include <utility>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -84,8 +80,8 @@ namespace soundcoe
             auto set_volume = [](sound_source &source, float value)
             {
                 if (auto r = source.set_volume(value); !r)
-                    logcoe::warning("sound_manager::update_all_sounds_volume: Failed to set volume: " +
-                                    r.error().message);
+                    get_logger().warning("sound_manager::update_all_sounds_volume: Failed to set volume: " +
+                                         r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
             { return is_category_muted(m_master.m_sounds_mute) ? 0.0f : unmuted_volume(audio); };
@@ -98,8 +94,8 @@ namespace soundcoe
             auto set_volume = [](sound_source &source, float value)
             {
                 if (auto r = source.set_volume(value); !r)
-                    logcoe::warning("sound_manager::update_all_music_volume: Failed to set volume: " +
-                                    r.error().message);
+                    get_logger().warning("sound_manager::update_all_music_volume: Failed to set volume: " +
+                                         r.error().message);
             };
             auto get_base_volume = [&](const active_audio &audio)
             { return is_category_muted(m_master.m_music_mute) ? 0.0f : unmuted_volume(audio); };
@@ -118,8 +114,8 @@ namespace soundcoe
             auto set_pitch = [](sound_source &source, float value)
             {
                 if (auto r = source.set_pitch(value); !r)
-                    logcoe::warning("sound_manager::update_all_sounds_pitch: Failed to set pitch: " +
-                                    r.error().message);
+                    get_logger().warning("sound_manager::update_all_sounds_pitch: Failed to set pitch: " +
+                                         r.error().message);
             };
             auto get_base_pitch = [](const active_audio &audio) { return audio.m_base_pitch; };
             update_all_audio_property(m_active_sounds, set_pitch, get_base_pitch, m_master.m_pitch,
@@ -131,7 +127,8 @@ namespace soundcoe
             auto set_pitch = [](sound_source &source, float value)
             {
                 if (auto r = source.set_pitch(value); !r)
-                    logcoe::warning("sound_manager::update_all_music_pitch: Failed to set pitch: " + r.error().message);
+                    get_logger().warning("sound_manager::update_all_music_pitch: Failed to set pitch: " +
+                                         r.error().message);
             };
             auto get_base_pitch = [](const active_audio &audio) { return audio.m_base_pitch; };
             update_all_audio_property(m_active_music, set_pitch, get_base_pitch, m_master.m_pitch,
@@ -328,7 +325,7 @@ namespace soundcoe
                         if (source.is_paused())
                             r = resume_audio(it->second);
                         else
-                            logcoe::warning(
+                            get_logger().warning(
                                 std::format("sound_manager::{}: handle {} is not paused", method, it->first));
                         break;
                     case sound_state::paused:
@@ -348,7 +345,7 @@ namespace soundcoe
                 }
 
                 if (!r)
-                    logcoe::warning(
+                    get_logger().warning(
                         std::format("sound_manager::{}: Failed to operate on handle - {}", method, it->first));
 
                 ++it;
@@ -383,7 +380,7 @@ namespace soundcoe
                 {
                     if (item.second.m_source_index != pool_index) return false;
 
-                    logcoe::debug(
+                    get_logger().debug(
                         std::format("sound_manager::{}: Dropping replaced audio handle: {}", method, item.first));
                     return true;
                 });
@@ -397,18 +394,18 @@ namespace soundcoe
             // m_base_volume below stays unmuted so unmute can restore it.
             float final_volume = effective_volume(volume, master_category_volume, category_mute);
             if (!(source->get().set_volume(final_volume)))
-                logcoe::warning(std::format("sound_manager::{}: Failed to set volume for {}", method, key));
+                get_logger().warning(std::format("sound_manager::{}: Failed to set volume for {}", method, key));
             if (!(source->get().set_pitch(pitch * m_master.m_pitch * master_category_pitch)))
-                logcoe::warning(std::format("sound_manager::{}: Failed to set pitch for {}", method, key));
+                get_logger().warning(std::format("sound_manager::{}: Failed to set pitch for {}", method, key));
             if (!(source->get().set_looping(loop)))
-                logcoe::warning(std::format("sound_manager::{}: Failed to set looping for {}", method, key));
+                get_logger().warning(std::format("sound_manager::{}: Failed to set looping for {}", method, key));
             // The source keeps these from its last use, so every play writes them.
             if (!(source->get().set_position(position)))
-                logcoe::warning(std::format("sound_manager::{}: Failed to set position for {}", method, key));
+                get_logger().warning(std::format("sound_manager::{}: Failed to set position for {}", method, key));
             if (!(source->get().set_velocity(velocity)))
-                logcoe::warning(std::format("sound_manager::{}: Failed to set velocity for {}", method, key));
+                get_logger().warning(std::format("sound_manager::{}: Failed to set velocity for {}", method, key));
             if (!(source->get().set_relative(!is_3d)))
-                logcoe::warning(std::format("sound_manager::{}: Failed to set relative for {}", method, key));
+                get_logger().warning(std::format("sound_manager::{}: Failed to set relative for {}", method, key));
             if (auto r = source->get().play(); !r)
             {
                 m_resource_manager.release_source(source.value());
@@ -453,16 +450,16 @@ namespace soundcoe
 
                 sound_source &source = get_source(audio);
                 if (!(source.set_volume(final_volume)))
-                    logcoe::warning("sound_manager::handle_fade_effects: Failed to update the volume of handle " +
-                                    std::to_string(it->first));
+                    get_logger().warning("sound_manager::handle_fade_effects: Failed to update the volume of handle " +
+                                         std::to_string(it->first));
 
                 if (finished)
                 {
                     if (current_volume == 0.0f)
                     {
                         if (!source.stop())
-                            logcoe::warning("sound_manager::handle_fade_effects: Failed to stop handle " +
-                                            std::to_string(it->first) + " when finished to fade out");
+                            get_logger().warning("sound_manager::handle_fade_effects: Failed to stop handle " +
+                                                 std::to_string(it->first) + " when finished to fade out");
                         m_resource_manager.release_source(source);
 
                         it = active_audio_.erase(it);
@@ -489,8 +486,8 @@ namespace soundcoe
             {
                 if (m_resource_manager.get_source_allocation(item.second.m_source_index)->get().m_active) return false;
 
-                logcoe::debug("sound_manager::handle_inactive_audio: Cleaning up inactive audio handle: " +
-                              std::to_string(item.first));
+                get_logger().debug("sound_manager::handle_inactive_audio: Cleaning up inactive audio handle: " +
+                                   std::to_string(item.first));
                 return true;
             });
         }
@@ -530,7 +527,7 @@ namespace soundcoe
         {
             if (auto r = m_resource_manager.upload_buffer(key, audio_data_); !r) return r;
 
-            logcoe::info("sound_manager::upload_file: Loaded \"" + key + "\"");
+            get_logger().info("sound_manager::upload_file: Loaded \"" + key + "\"");
             return {};
         }
 

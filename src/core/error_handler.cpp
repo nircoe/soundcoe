@@ -1,10 +1,6 @@
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe_config.hpp>
+#include <core/log.hpp>
 #include <format>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -21,7 +17,7 @@ namespace soundcoe
         {
             error make_error(error_code code, const std::string &message)
             {
-                logcoe::error(message);
+                get_logger().error(message);
                 return error{code, message};
             }
 

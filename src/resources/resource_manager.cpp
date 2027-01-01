@@ -1,15 +1,11 @@
 #include <soundcoe/resources/resource_manager.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe_config.hpp>
+#include <core/log.hpp>
 #include <algorithm>
 #include <format>
 #include <iterator>
 #include <string_view>
 #include <utility>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -38,7 +34,7 @@ namespace soundcoe
         {
             if (m_initialized)
             {
-                logcoe::info("resource_manager::initialize: resource_manager is already initialized");
+                get_logger().info("resource_manager::initialize: resource_manager is already initialized");
                 return {};
             }
 
@@ -49,7 +45,7 @@ namespace soundcoe
             create_source_pool();
 
             m_initialized = true;
-            logcoe::info("resource_manager::initialize: resource_manager initialized successfully");
+            get_logger().info("resource_manager::initialize: resource_manager initialized successfully");
             return {};
         }
 
@@ -62,8 +58,8 @@ namespace soundcoe
             m_free_source_indices.clear();
 
             if (auto r = m_audio_context.shutdown(); !r)
-                logcoe::warning("resource_manager::shutdown: Failed to shutdown the audio_context: " +
-                                r.error().message);
+                get_logger().warning("resource_manager::shutdown: Failed to shutdown the audio_context: " +
+                                     r.error().message);
 
             m_initialized = false;
         }
@@ -130,7 +126,8 @@ namespace soundcoe
                 if (!source.is_created() || source.get_buffer_id() != buffer_id) continue;
 
                 if (auto r = source.detach_buffer(); !r)
-                    logcoe::warning("resource_manager::unload_buffer: Failed to detach Buffer: " + r.error().message);
+                    get_logger().warning("resource_manager::unload_buffer: Failed to detach Buffer: " +
+                                         r.error().message);
 
                 // A free source is already in the free list
                 if (!allocation.m_active) continue;
@@ -158,7 +155,7 @@ namespace soundcoe
         {
             if (!m_initialized)
             {
-                logcoe::error("resource_manager::release_source: resource_manager is not initialized");
+                get_logger().error("resource_manager::release_source: resource_manager is not initialized");
                 return;
             }
 
@@ -169,7 +166,8 @@ namespace soundcoe
                     continue;
 
                 if (auto r = allocation.m_source->detach_buffer(); !r)
-                    logcoe::warning("resource_manager::release_source: Failed to detach Buffer: " + r.error().message);
+                    get_logger().warning("resource_manager::release_source: Failed to detach Buffer: " +
+                                         r.error().message);
 
                 allocation.m_active = false;
                 m_free_source_indices.push_back(i);
@@ -177,14 +175,14 @@ namespace soundcoe
                 return;
             }
 
-            logcoe::warning("resource_manager::release_source: This sound_source is not acquired");
+            get_logger().warning("resource_manager::release_source: This sound_source is not acquired");
         }
 
         std::size_t resource_manager::get_active_source_count() const
         {
             if (!m_initialized)
             {
-                logcoe::error("resource_manager::get_active_source_count: resource_manager is not initialized");
+                get_logger().error("resource_manager::get_active_source_count: resource_manager is not initialized");
                 return 0;
             }
 
@@ -195,7 +193,7 @@ namespace soundcoe
         {
             if (!m_initialized)
             {
-                logcoe::error("resource_manager::get_total_source_count: resource_manager is not initialized");
+                get_logger().error("resource_manager::get_total_source_count: resource_manager is not initialized");
                 return 0;
             }
 
@@ -206,7 +204,7 @@ namespace soundcoe
         {
             if (!m_initialized)
             {
-                logcoe::error("resource_manager::get_buffer_count: resource_manager is not initialized");
+                get_logger().error("resource_manager::get_buffer_count: resource_manager is not initialized");
                 return 0;
             }
 
@@ -233,13 +231,13 @@ namespace soundcoe
         {
             if (m_source_pool.empty())
             {
-                logcoe::warning("resource_manager::find_source_to_replace: Source Pool is empty");
+                get_logger().warning("resource_manager::find_source_to_replace: Source Pool is empty");
                 return false;
             }
 
             if (!m_free_source_indices.empty())
             {
-                logcoe::warning("resource_manager::find_source_to_replace: There are free sources available");
+                get_logger().warning("resource_manager::find_source_to_replace: There are free sources available");
                 return false;
             }
 
@@ -256,7 +254,7 @@ namespace soundcoe
 
                 if (source_to_replace->m_priority > new_priority)
                 {
-                    logcoe::debug(
+                    get_logger().debug(
                         "resource_manager::find_source_to_replace: There is no lower priority source to replace with");
                     return false;
                 }
@@ -264,7 +262,7 @@ namespace soundcoe
                 if (source_to_replace->m_active)
                 {
                     if (auto r = source_to_replace->m_source->stop(); !r)
-                        logcoe::warning(
+                        get_logger().warning(
                             "resource_manager::find_source_to_replace: Failed to stop the Source to replace: " +
                             r.error().message);
                     source_to_replace->m_active = false;
@@ -272,7 +270,7 @@ namespace soundcoe
             }
 
             replace_index = std::distance(m_source_pool.begin(), source_to_replace);
-            logcoe::info("resource_manager::find_source_to_replace: Finished successfully");
+            get_logger().info("resource_manager::find_source_to_replace: Finished successfully");
             return true;
         }
 

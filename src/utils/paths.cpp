@@ -1,17 +1,11 @@
 #include <soundcoe/utils/paths.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe_config.hpp>
 #include <core/fail_point.hpp>
+#include <core/log.hpp>
 #include <cstddef>
 #include <format>
 #include <system_error>
 
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
-
-// logcoe has ERROR and DEBUG enumerators that don't compile after the Windows headers,
-// so the soundcoe and logcoe headers stay above this block
 #if defined(_WIN32)
     #ifndef NOMINMAX
         #define NOMINMAX
@@ -152,7 +146,7 @@ namespace soundcoe
                     std::format("paths::executable_directory: Could not find the executable: {}", ec.message())));
     #endif
             auto directory = executable.parent_path();
-            logcoe::debug("paths::executable_directory: Executable directory is " + path_text(directory));
+            get_logger().debug("paths::executable_directory: Executable directory is " + path_text(directory));
             return directory;
 #else
             return std::filesystem::path();

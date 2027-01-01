@@ -1,17 +1,13 @@
 #include <soundcoe/resources/cache_index.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/utils/paths.hpp>
-#include <soundcoe_config.hpp>
 #include <core/fail_point.hpp>
+#include <core/log.hpp>
 #include <algorithm>
 #include <cassert>
 #include <format>
 #include <system_error>
 #include <utility>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -70,8 +66,8 @@ namespace soundcoe
                 bool is_regular = it->is_regular_file(ec);
                 if (ec)
                 {
-                    logcoe::warning("cache_index::scan_scene: std::filesystem error for file: " +
-                                    path_text(it->path()) + ": " + ec.message());
+                    get_logger().warning("cache_index::scan_scene: std::filesystem error for file: " +
+                                         path_text(it->path()) + ": " + ec.message());
                     continue;
                 }
                 if (!is_regular) continue;
@@ -81,16 +77,16 @@ namespace soundcoe
                 auto key = to_key(it->path());
                 if (!key || !name || !to_path(*name))
                 {
-                    logcoe::warning("cache_index::scan_scene: Skipping a file whose name is not valid UTF-8: " +
-                                    path_text(it->path()));
+                    get_logger().warning("cache_index::scan_scene: Skipping a file whose name is not valid UTF-8: " +
+                                         path_text(it->path()));
                     continue;
                 }
                 keys.push_back(std::move(*key));
             }
-            if (ec) logcoe::warning("cache_index::scan_scene: Failed to scan directory: " + ec.message());
+            if (ec) get_logger().warning("cache_index::scan_scene: Failed to scan directory: " + ec.message());
 
-            logcoe::info(std::format("cache_index::scan_scene: Found {} files in Directory: {}", keys.size(),
-                                     path_text(directory)));
+            get_logger().info(std::format("cache_index::scan_scene: Found {} files in Directory: {}", keys.size(),
+                                          path_text(directory)));
             return keys;
         }
 
@@ -124,7 +120,7 @@ namespace soundcoe
             const auto scene = to_path(scene_name);
             if (scene_name.empty() || !scene || (!was_loaded && !was_loading))
             {
-                logcoe::warning("cache_index::remove_scene: Directory is not loaded: \"" + scene_name + "\"");
+                get_logger().warning("cache_index::remove_scene: Directory is not loaded: \"" + scene_name + "\"");
                 return {};
             }
 
@@ -165,7 +161,7 @@ namespace soundcoe
                 bool is_file = std::filesystem::exists(path, ec) && std::filesystem::is_regular_file(path, ec);
                 if (ec)
                 {
-                    logcoe::warning("cache_index::find_file: Failed to check \"" + *key + "\": " + ec.message());
+                    get_logger().warning("cache_index::find_file: Failed to check \"" + *key + "\": " + ec.message());
                     continue;
                 }
 
