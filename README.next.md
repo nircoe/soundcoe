@@ -29,6 +29,8 @@ Thread-safe, single include.
 These are fetched automatically:
 - [OpenAL-Soft](https://github.com/kcat/openal-soft): audio backend (web uses Emscripten's OpenAL)
 - [logcoe](https://github.com/nircoe/logcoe): logging, only with `set(SOUNDCOE_LOGGING ON)` (off by default). \
+  soundcoe's lines are tagged `soundcoe` and go to the console. \
+  If your game brings its own logcoe, it needs v0.2.0 or newer. \
   The `SOUNDCOE_USE_LOGCOE` option of v0.1.0 does nothing
 - [testcoe](https://github.com/nircoe/testcoe): test framework, only when building the tests
 
@@ -130,7 +132,7 @@ auto result = soundcoe::initialize(
     soundcoe::UNLIMITED_CACHE, // Cache size MB (default: unlimited, cap it once you've profiled real usage)
     "sfx",           // Sound subdirectory inside each scene/general (default: "sfx")
     "music",         // Music subdirectory inside each scene/general (default: "music")
-    soundcoe::LogLevel::DEBUG  // Log level (default: DEBUG)
+    soundcoe::log_level::warning  // Log level (default: warning)
 );
 ```
 

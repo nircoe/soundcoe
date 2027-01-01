@@ -25,7 +25,7 @@ soundcoe/
 │       ├── resources/              # audio_data, cache_index, resource_manager, sound_buffer, sound_source
 │       ├── utils/                  # Math and path utilities
 │       └── playback/               # audio_frontend, sound_manager
-├── src/                            # Implementation files and internal headers (al_call, fail_point)
+├── src/                            # Implementation files and internal headers (al_call, fail_point, log)
 ├── cmake/                          # Modular CMake configuration (openal_soft.cmake, etc.)
 ├── external/                       # Third-party libraries (dr_libs, stb)
 ├── tests/                          # Tests, mirroring include/soundcoe/, plus the web runner in web/

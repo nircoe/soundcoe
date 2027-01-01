@@ -242,9 +242,6 @@ by default. \
 it finds. \
 The two options cannot both be ON.
 
-**Notes:**
-- **macOS/WebAssembly**: No configuration options, backends are selected automatically
-
 ## Memory Management
 
 - The singleton is constructed on first use. \
@@ -267,6 +264,8 @@ The two options cannot both be ON.
 ## Error Handling
 
 Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_LOGGING`, off by default). \
+soundcoe has its own logger, tagged `soundcoe`, that writes to the console only. \
+Its level is the one passed to `initialize()`, `warning` by default. \
 Messages are prefixed `Class::method`. \
 OpenAL and ALC errors name the failed call instead, and decoder errors name the file.
 
