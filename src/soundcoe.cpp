@@ -61,6 +61,11 @@ namespace soundcoe
         return internal::get_audio_frontend_instance().load_scene(scene_name);
     }
 
+    std::future<std::expected<void, error>> load_scene_async(const std::string &scene_name)
+    {
+        return internal::get_audio_frontend_instance().load_scene_async(scene_name);
+    }
+
     std::expected<void, error> unload_scene(const std::string &scene_name)
     {
         return internal::get_audio_frontend_instance().unload_scene(scene_name);

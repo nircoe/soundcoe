@@ -27,6 +27,18 @@ namespace soundcoe
             {
                 return std::ranges::mismatch(directory, file).in1 == directory.end();
             }
+
+            [[nodiscard]] bool is_on_disk(const std::filesystem::path &path, const std::string &key)
+            {
+                std::error_code ec;
+                const bool is_file = std::filesystem::exists(path, ec) && std::filesystem::is_regular_file(path, ec);
+                if (ec)
+                {
+                    get_logger().warning("cache_index::find_file: Failed to check \"" + key + "\": " + ec.message());
+                    return false;
+                }
+                return is_file;
+            }
         } // namespace
 
         cache_index::cache_index(std::filesystem::path audio_root, std::size_t max_size)
@@ -105,14 +117,15 @@ namespace soundcoe
             return m_loads.contains(load);
         }
 
-        void cache_index::add_scene(const std::string &scene_name)
+        void cache_index::add_scene(const std::string &scene_name, const std::vector<std::string> &keys)
         {
-            m_scenes.push_back(scene_name);
+            m_scenes.push_back({{keys.begin(), keys.end()}, scene_name});
         }
 
         std::vector<std::string> cache_index::remove_scene(const std::string &scene_name)
         {
-            const bool was_loaded = std::erase(m_scenes, scene_name) > 0;
+            const bool was_loaded =
+                std::erase_if(m_scenes, [&scene_name](const auto &item) { return item.m_name == scene_name; }) > 0;
             const bool was_loading =
                 std::erase_if(m_loads, [&scene_name](const auto &item) { return item.second == scene_name; }) > 0;
             // An empty name is the whole audio root. A load of it or of an invalid name always fails, but it can be
@@ -139,33 +152,47 @@ namespace soundcoe
 
         bool cache_index::is_scene_loaded(const std::string &scene_name) const
         {
-            return std::ranges::find(m_scenes, scene_name) != m_scenes.end();
+            return std::ranges::find(m_scenes, scene_name, &loaded_scene::m_name) != m_scenes.end();
         }
 
-        std::expected<std::string, error> cache_index::find_file(const std::string &filename) const
+        std::expected<std::string, error> cache_index::find_file(const std::string &filename)
         {
             const auto name = to_path(filename);
             if (!name)
                 return std::unexpected(error_handler::make_error(
                     error_code::invalid_argument, "cache_index::find_file: Name is not valid UTF-8: " + filename));
 
-            for (const auto &scene : m_scenes)
+            auto path_in = [&](const std::filesystem::path &scene_name)
+            { return (m_audio_root / scene_name / *name).lexically_normal(); };
+
+            // Only scanned scenes are added, so their names are valid
+            for (const auto &loaded : m_scenes)
             {
-                // Only scanned scenes are added, so their names are valid
-                auto path = (m_audio_root / *to_path(scene) / *name).lexically_normal();
+                auto key = to_key(path_in(*to_path(loaded.m_name)));
+                if (key && loaded.m_files.contains(*key)) return std::move(*key);
+            }
+
+            for (auto &loaded : m_scenes)
+            {
+                const auto path = path_in(*to_path(loaded.m_name));
                 auto key = to_key(path);
-                if (!key) continue;
-                if (m_entries.contains(*key)) return std::move(*key);
+                if (!key || (!m_entries.contains(*key) && !is_on_disk(path, *key))) continue;
 
-                std::error_code ec;
-                bool is_file = std::filesystem::exists(path, ec) && std::filesystem::is_regular_file(path, ec);
-                if (ec)
-                {
-                    get_logger().warning("cache_index::find_file: Failed to check \"" + *key + "\": " + ec.message());
-                    continue;
-                }
+                loaded.m_files.insert(*key);
+                return std::move(*key);
+            }
 
-                if (is_file) return std::move(*key);
+            for (const auto &[load, scene_name] : m_loads)
+            {
+                const auto loading = to_path(scene_name);
+                if (scene_name.empty() || !loading) continue;
+
+                const auto path = path_in(*loading);
+                const auto key = to_key(path);
+                if (key && is_on_disk(path, *key))
+                    return std::unexpected(error_handler::make_error(
+                        error_code::invalid_state,
+                        "cache_index::find_file: The scene is still loading: \"" + filename + "\""));
             }
 
             return std::unexpected(error_handler::make_error(

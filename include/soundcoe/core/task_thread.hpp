@@ -15,7 +15,7 @@ namespace soundcoe
         /**
          * Runs posted tasks in order, plus a step that repeats while it has work. Any thread may post. start() and
          * stop() must not run at the same time as each other, and a task must not call run_and_wait(), run_pending()
-         * or stop().
+         * or stop() of its own task_thread.
          */
         class task_thread
         {

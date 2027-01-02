@@ -126,16 +126,41 @@ namespace soundcoe
             return {};
         }
 
-        std::expected<void, error> audio_frontend::load_scene_files(const std::string &scene_name,
-                                                                    const std::filesystem::path &audio_root,
-                                                                    std::size_t session,
-                                                                    std::size_t load)
+        std::expected<scene_load, error> audio_frontend::begin_scene_load(const std::string &scene_name,
+                                                                          std::string_view method)
         {
-            auto keys = cache_index::scan_scene(audio_root, scene_name);
+            if (!m_initialized) return not_initialized(method);
+
+            const std::size_t load = ++m_last_load;
+            m_cache_index.begin_load(load, scene_name);
+            return scene_load{m_cache_index.get_audio_root(), scene_name, method, m_session, load};
+        }
+
+        std::expected<void, error> audio_frontend::load_scene_files(const scene_load &load)
+        {
+            {
+                std::scoped_lock lock(m_state_mutex);
+                if (m_session != load.m_session) return not_initialized(load.m_method);
+                if (!m_cache_index.is_load_running(load.m_load))
+                {
+                    get_logger().info(std::format("audio_frontend::{}: Scene was unloaded during the load: \"{}\"",
+                                                  load.m_method, load.m_scene_name));
+                    return {};
+                }
+                if (m_cache_index.is_scene_loaded(load.m_scene_name))
+                {
+                    m_cache_index.end_load(load.m_load);
+                    get_logger().warning(std::format("audio_frontend::{}: Scene is already loaded: \"{}\"",
+                                                     load.m_method, load.m_scene_name));
+                    return {};
+                }
+            }
+
+            auto keys = cache_index::scan_scene(load.m_audio_root, load.m_scene_name);
             if (!keys)
             {
                 std::scoped_lock lock(m_state_mutex);
-                m_cache_index.end_load(load);
+                m_cache_index.end_load(load.m_load);
                 return std::unexpected(keys.error());
             }
 
@@ -145,8 +170,8 @@ namespace soundcoe
             {
                 {
                     std::scoped_lock lock(m_state_mutex);
-                    if (m_session != session) return not_initialized("load_scene");
-                    if (!m_cache_index.is_load_running(load)) break;
+                    if (m_session != load.m_session) return not_initialized(load.m_method);
+                    if (!m_cache_index.is_load_running(load.m_load)) break;
                     if (m_cache_index.contains(key)) continue;
                 }
 
@@ -157,32 +182,44 @@ namespace soundcoe
                     continue;
                 }
 
-                run_locked([&]()
+                const bool was_cached = run_locked([&]()
                 {
                     // The session and the load are checked again at the top of the loop and after it
-                    if (m_session != session || !m_cache_index.is_load_running(load) || m_cache_index.contains(key))
-                        return;
-                    if (!cache_file(key, std::move(*data))) ++failed_count;
+                    if (m_session != load.m_session || !m_cache_index.is_load_running(load.m_load) ||
+                        m_cache_index.contains(key))
+                        return false;
+                    if (cache_file(key, std::move(*data))) return true;
+
+                    ++failed_count;
+                    return false;
                 });
+                // Decoding can outrun the uploads, and every waiting file holds its decoded audio in memory
+                if (was_cached) m_task_thread.run_and_wait([]() { });
             }
 
             if (failed_count > 0)
-                get_logger().warning(std::format("audio_frontend::load_scene: {} of {} files failed to load",
+                get_logger().warning(std::format("audio_frontend::{}: {} of {} files failed to load", load.m_method,
                                                  failed_count, keys->size()));
 
             std::scoped_lock lock(m_state_mutex);
-            if (m_session != session) return not_initialized("load_scene");
-            if (!m_cache_index.is_load_running(load))
+            if (m_session != load.m_session) return not_initialized(load.m_method);
+            if (!m_cache_index.is_load_running(load.m_load))
             {
-                get_logger().info("audio_frontend::load_scene: Scene was unloaded during the load: \"" + scene_name +
-                                  "\"");
+                get_logger().info(std::format("audio_frontend::{}: Scene was unloaded during the load: \"{}\"",
+                                              load.m_method, load.m_scene_name));
                 return {};
             }
 
-            m_cache_index.end_load(load);
+            m_cache_index.end_load(load.m_load);
             // Another thread may have loaded the same scene in the meantime
-            if (!m_cache_index.is_scene_loaded(scene_name)) m_cache_index.add_scene(scene_name);
+            if (!m_cache_index.is_scene_loaded(load.m_scene_name)) m_cache_index.add_scene(load.m_scene_name, *keys);
             return {};
+        }
+
+        void audio_frontend::stop_threads()
+        {
+            m_load_thread.stop();
+            m_task_thread.stop();
         }
 
         std::expected<std::size_t, error> audio_frontend::play(playback_table &table,
@@ -456,7 +493,8 @@ namespace soundcoe
         }
 
         audio_frontend::audio_frontend(bool use_thread)
-            : m_task_thread(STEP_PERIOD, [this]() { return step(); }), m_use_thread(use_thread)
+            : m_task_thread(STEP_PERIOD, [this]() { return step(); }),
+              m_load_thread(STEP_PERIOD, []() { return false; }), m_use_thread(use_thread)
         {
         }
 
@@ -503,11 +541,13 @@ namespace soundcoe
                 try
                 {
                     m_task_thread.start();
+                    m_load_thread.start();
                 }
                 catch (const std::system_error &e)
                 {
+                    stop_threads();
                     return make_unexpected(error_code::resource_exhausted, "initialize",
-                                           std::format("Failed to start the audio thread: {}", e.what()));
+                                           std::format("Failed to start a thread: {}", e.what()));
                 }
             }
 
@@ -515,29 +555,28 @@ namespace soundcoe
             m_task_thread.run_and_wait([&]() { r = m_engine.initialize(max_sources); });
             if (!r)
             {
-                m_task_thread.stop();
+                stop_threads();
                 return r;
             }
 
             std::error_code ec;
             const bool has_general = std::filesystem::is_directory(*audio_root / "general", ec);
-            std::size_t session = 0;
-            std::size_t load = 0;
+            scene_load general{*audio_root, "general", "initialize", 0, 0};
             {
                 std::scoped_lock lock(m_state_mutex);
-                session = ++m_session;
+                general.m_session = ++m_session;
                 m_cache_index = cache_index(*audio_root, max_cache_size_mb * 1024 * 1024);
                 m_sounds.m_subdir = sound_subdir + "/";
                 m_music.m_subdir = music_subdir + "/";
                 if (has_general)
                 {
-                    load = ++m_last_load;
-                    m_cache_index.begin_load(load, "general");
+                    general.m_load = ++m_last_load;
+                    m_cache_index.begin_load(general.m_load, general.m_scene_name);
                 }
             }
 
             if (has_general)
-                r = load_scene_files("general", *audio_root, session, load);
+                r = load_scene_files(general);
             else
                 get_logger().warning("audio_frontend::initialize: There is no general audio subdirectory");
             if (!r)
@@ -548,7 +587,7 @@ namespace soundcoe
                     m_cache_index = cache_index();
                 }
                 m_task_thread.run_and_wait([this]() { m_engine.shutdown(); });
-                m_task_thread.stop();
+                stop_threads();
                 return r;
             }
 
@@ -582,7 +621,7 @@ namespace soundcoe
 
             get_logger().info("audio_frontend::shutdown() called");
             m_task_thread.run_and_wait([this]() { m_engine.shutdown(); });
-            m_task_thread.stop();
+            stop_threads();
             get_logger().info("audio_frontend::shutdown() completed");
             get_logger().set_log_level(to_logger_level(log_level::none));
         }
@@ -604,24 +643,33 @@ namespace soundcoe
 
         std::expected<void, error> audio_frontend::load_scene(const std::string &scene_name)
         {
-            std::filesystem::path audio_root;
-            std::size_t session = 0;
-            std::size_t load = 0;
-            {
-                std::scoped_lock lock(m_state_mutex);
-                if (!m_initialized) return not_initialized("load_scene");
-                if (m_cache_index.is_scene_loaded(scene_name))
-                {
-                    get_logger().warning("audio_frontend::load_scene: Scene is already loaded: \"" + scene_name + "\"");
-                    return {};
-                }
+            std::unique_lock lock(m_state_mutex);
+            auto load = begin_scene_load(scene_name, "load_scene");
+            lock.unlock();
 
-                audio_root = m_cache_index.get_audio_root();
-                session = m_session;
-                load = ++m_last_load;
-                m_cache_index.begin_load(load, scene_name);
+            if (!load) return std::unexpected(load.error());
+            return load_scene_files(*load);
+        }
+
+        std::future<std::expected<void, error>> audio_frontend::load_scene_async(const std::string &scene_name)
+        {
+            auto promise = std::make_shared<std::promise<std::expected<void, error>>>();
+            auto result = promise->get_future();
+
+            std::unique_lock lock(m_state_mutex);
+            auto load = begin_scene_load(scene_name, "load_scene_async");
+            lock.unlock();
+
+            if (!load)
+            {
+                promise->set_value(std::unexpected(load.error()));
+                return result;
             }
-            return load_scene_files(scene_name, audio_root, session, load);
+
+            m_load_thread.post([this, promise = std::move(promise), load = std::move(*load)]()
+            { promise->set_value(load_scene_files(load)); });
+            m_load_thread.run_pending();
+            return result;
         }
 
         std::expected<void, error> audio_frontend::unload_scene(const std::string &scene_name)
