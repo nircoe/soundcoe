@@ -195,6 +195,15 @@ function(soundcoe_fetch_openal_soft)
         URL https://github.com/kcat/openal-soft/releases/download/1.24.3/openal-soft-1.24.3.tar.bz2
         URL_HASH SHA256=cb5e6197a1c0da0edcf2a81024953cc8fa8545c3b9474e48c852af709d587892
     )
+    if(NOT CMAKE_BUILD_TYPE)
+        set(CMAKE_BUILD_TYPE None)
+    endif()
     FetchContent_MakeAvailable(openal)
-    soundcoe_ignore_external_warnings(OpenAL)
+
+    foreach(openal_target OpenAL alsoft.common alsoft.fmt)
+        soundcoe_ignore_external_warnings(${openal_target})
+        if(NOT MSVC)
+            target_compile_options(${openal_target} PRIVATE "$<$<CONFIG:Debug>:-O1;-g0>")
+        endif()
+    endforeach()
 endfunction()

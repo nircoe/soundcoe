@@ -1,5 +1,4 @@
 #include <soundcoe/resources/sound_buffer.hpp>
-#include <soundcoe/core/error_handler.hpp>
 #include <core/al_call.hpp>
 #include <core/logger.hpp>
 #include <utility>
@@ -8,36 +7,31 @@ namespace soundcoe
 {
     namespace internal
     {
-        std::expected<void, error> sound_buffer::generate_buffer(const void *data)
+        sound_buffer::sound_buffer(ALuint buffer_id, const std::string &key, const audio_data &audio_data_)
+            : m_filename(key), m_buffer_id(buffer_id), m_format(audio_data_.get_openal_format()),
+              m_size(audio_data_.get_pcm_data_size()), m_sample_rate(audio_data_.get_sample_rate()),
+              m_duration(audio_data_.get_duration())
         {
-            auto result = al_call("Generate buffer", alGenBuffers, 1, &m_buffer_id);
-            if (result)
-                result = al_call("Buffer Data", alBufferData, m_buffer_id, m_format, data, m_size, m_sample_rate);
-
-            // The check after the generate can fail on an earlier error, with the id already made
-            if (!result && m_buffer_id != 0)
-            {
-                if (auto deleted = al_call("Delete Unfilled Buffer", alDeleteBuffers, 1, &m_buffer_id); !deleted)
-                    get_logger().warning("sound_buffer::generate_buffer: Failed to delete the buffer: " +
-                                         deleted.error().message);
-                m_buffer_id = 0;
-            }
-
-            return result;
         }
 
-        sound_buffer::sound_buffer() { }
+        void sound_buffer::delete_buffer()
+        {
+            if (!m_buffer_id) return;
+
+            if (auto r = al_call("Unload Buffer", alDeleteBuffers, 1, &m_buffer_id); !r)
+                get_logger().warning("sound_buffer::delete_buffer: Failed to delete the buffer: " + r.error().message);
+            m_buffer_id = 0;
+        }
 
         sound_buffer::~sound_buffer()
         {
-            unload();
+            delete_buffer();
         }
 
         sound_buffer::sound_buffer(sound_buffer &&other) noexcept
             : m_filename(std::move(other.m_filename)), m_buffer_id(std::exchange(other.m_buffer_id, 0)),
               m_format(std::exchange(other.m_format, AL_NONE)), m_size(std::exchange(other.m_size, 0)),
-              m_sample_rate(std::exchange(other.m_sample_rate, 0)), m_duration(std::exchange(other.m_duration, 0.0f)),
-              m_loaded(std::exchange(other.m_loaded, false))
+              m_sample_rate(std::exchange(other.m_sample_rate, 0)), m_duration(std::exchange(other.m_duration, 0.0f))
         {
         }
 
@@ -45,11 +39,10 @@ namespace soundcoe
         {
             if (this == &other) return *this;
 
-            unload();
+            delete_buffer();
 
             m_buffer_id = std::exchange(other.m_buffer_id, 0);
             m_filename = std::move(other.m_filename);
-            m_loaded = std::exchange(other.m_loaded, false);
             m_format = std::exchange(other.m_format, AL_NONE);
             m_size = std::exchange(other.m_size, 0);
             m_sample_rate = std::exchange(other.m_sample_rate, 0);
@@ -58,73 +51,29 @@ namespace soundcoe
             return *this;
         }
 
-        std::expected<void, error> sound_buffer::load(const std::string &key, const audio_data &audio_data_)
+        std::expected<sound_buffer, error> sound_buffer::create(const std::string &key, const audio_data &audio_data_)
         {
-            unload();
-
-            m_filename = key;
-            m_format = audio_data_.get_openal_format();
-            m_size = audio_data_.get_pcm_data_size();
-            m_sample_rate = audio_data_.get_sample_rate();
-            m_duration = audio_data_.get_duration();
-
-            if (auto r = generate_buffer(audio_data_.get_pcm_data()); !r) return r;
-
-            m_loaded = true;
-            get_logger().info("sound_buffer::load: sound_buffer loaded successfully");
-            return {};
-        }
-
-        std::expected<void, error> sound_buffer::load_from_memory(const void *data,
-                                                                  ALenum format,
-                                                                  ALsizei size,
-                                                                  ALsizei sample_rate)
-        {
-            unload();
-
-            m_format = format;
-            m_size = size;
-            m_sample_rate = sample_rate;
-
-            float bytes_per_sample;
-            switch (m_format)
+            ALuint buffer_id = 0;
+            if (auto r = al_call("Generate buffer", alGenBuffers, 1, &buffer_id); !r)
             {
-                case AL_FORMAT_MONO8:
-                    bytes_per_sample = 1.0f;
-                    break;
-                case AL_FORMAT_MONO16:
-                    bytes_per_sample = 2.0f;
-                    break;
-                case AL_FORMAT_STEREO8:
-                    bytes_per_sample = 2.0f;
-                    break;
-                case AL_FORMAT_STEREO16:
-                    bytes_per_sample = 4.0f;
-                    break;
-                default:
-                    bytes_per_sample = 0.0f;
-                    break;
+                // The check after the generate can fail on an earlier error, with the id already made
+                if (buffer_id != 0)
+                {
+                    if (auto deleted = al_call("Delete Unfilled Buffer", alDeleteBuffers, 1, &buffer_id); !deleted)
+                        get_logger().warning("sound_buffer::create: Failed to delete the buffer: " +
+                                             deleted.error().message);
+                }
+                return std::unexpected(r.error());
             }
-            if (bytes_per_sample == 0.0f)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_argument, "sound_buffer::load_from_memory: Unsupported ALenum format"));
-            m_duration = m_size / (bytes_per_sample * m_sample_rate);
 
-            if (auto r = generate_buffer(data); !r) return r;
+            sound_buffer buffer(buffer_id, key, audio_data_);
+            if (auto r = al_call("Buffer Data", alBufferData, buffer_id, buffer.m_format, audio_data_.get_pcm_data(),
+                                 buffer.m_size, buffer.m_sample_rate);
+                !r)
+                return std::unexpected(r.error());
 
-            m_loaded = true;
-            get_logger().info("sound_buffer::load_from_memory: sound_buffer loaded successfully");
-            return {};
-        }
-
-        void sound_buffer::unload()
-        {
-            if (!m_loaded || !m_buffer_id) return;
-
-            if (auto r = al_call("Unload Buffer", alDeleteBuffers, 1, &m_buffer_id); !r)
-                get_logger().warning("sound_buffer::unload: Failed to delete the buffer: " + r.error().message);
-            m_buffer_id = 0;
-            m_loaded = false;
+            get_logger().info("sound_buffer::create: sound_buffer created successfully");
+            return buffer;
         }
 
         ALuint sound_buffer::get_buffer_id() const noexcept
@@ -150,16 +99,6 @@ namespace soundcoe
         ALfloat sound_buffer::get_duration() const noexcept
         {
             return m_duration;
-        }
-
-        bool sound_buffer::is_loaded() const noexcept
-        {
-            return m_loaded;
-        }
-
-        bool sound_buffer::is_streaming() const noexcept
-        {
-            return m_stream;
         }
 
         const std::string &sound_buffer::get_filename() const noexcept

@@ -2,6 +2,7 @@
 
 #include <soundcoe/core/error.hpp>
 #include <AL/alc.h>
+#include <cstddef>
 #include <expected>
 #include <string>
 
@@ -13,21 +14,20 @@ namespace soundcoe
         {
             ALCdevice *m_device = nullptr;
             ALCcontext *m_context = nullptr;
-            bool m_initialized = false;
+
+            explicit audio_context(ALCdevice *device);
+
+        public:
+            ~audio_context();
 
             audio_context(const audio_context &) = delete;
             audio_context &operator=(const audio_context &) = delete;
-            audio_context(audio_context &&) = delete;
+            audio_context(audio_context &&other) noexcept;
             audio_context &operator=(audio_context &&) = delete;
 
-        public:
-            audio_context();
-            ~audio_context();
+            [[nodiscard]] static std::expected<audio_context, error> create(std::size_t max_sources,
+                                                                            const std::string &device_name = "");
 
-            [[nodiscard]] std::expected<void, error> initialize(const std::string &device_name = "");
-            [[nodiscard]] std::expected<void, error> shutdown();
-
-            [[nodiscard]] bool is_initialized() const;
             [[nodiscard]] ALCdevice *get_device() const;
             [[nodiscard]] ALCcontext *get_context() const;
         };

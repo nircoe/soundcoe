@@ -11,8 +11,19 @@ function(soundcoe_ignore_external_warnings target_name)
 
         if(target_type STREQUAL "STATIC_LIBRARY" OR
            target_type STREQUAL "SHARED_LIBRARY" OR
+           target_type STREQUAL "OBJECT_LIBRARY" OR
            target_type STREQUAL "EXECUTABLE")
             if(MSVC)
+                get_target_property(options ${target_name} COMPILE_OPTIONS)
+                if(options)
+                    list(FILTER options EXCLUDE REGEX "^[-/]W[0-4]$")
+                    set_target_properties(${target_name} PROPERTIES COMPILE_OPTIONS "${options}")
+                endif()
+                get_target_property(flags ${target_name} COMPILE_FLAGS)
+                if(flags)
+                    string(REGEX REPLACE "(^| )[-/]W[0-4]( |$)" " " flags "${flags}")
+                    set_target_properties(${target_name} PROPERTIES COMPILE_FLAGS "${flags}")
+                endif()
                 target_compile_options(${target_name} PRIVATE /w)
             else()
                 target_compile_options(${target_name} PRIVATE -w)

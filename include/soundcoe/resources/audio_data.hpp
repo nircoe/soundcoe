@@ -5,6 +5,7 @@
 #include <AL/al.h>
 #include <expected>
 #include <filesystem>
+#include <memory>
 #include <span>
 
 namespace soundcoe
@@ -13,7 +14,7 @@ namespace soundcoe
     {
         class audio_data
         {
-            ALvoid *m_pcm_data = nullptr;
+            std::unique_ptr<void, void (*)(void *)> m_pcm_data{nullptr, nullptr};
             ALsizei m_pcm_data_size = 0;
 
             ALsizei m_channels = 0;
@@ -25,13 +26,12 @@ namespace soundcoe
             audio_format m_source_format = audio_format::unsupported;
 
             audio_data(ALvoid *pcm_data,
+                       void (*free_pcm)(void *),
                        ALsizei pcm_data_size,
                        ALsizei channels,
                        ALsizei bits_per_sample,
                        ALsizei sample_rate,
                        audio_format source_format);
-
-            void cleanup();
 
             [[nodiscard]] ALenum calculate_openal_format(ALsizei channels, ALsizei bits_per_sample);
 
@@ -50,11 +50,6 @@ namespace soundcoe
 
         public:
             audio_data() = default;
-            audio_data(const audio_data &) = delete;
-            audio_data &operator=(const audio_data &) = delete;
-            audio_data(audio_data &&other) noexcept;
-            audio_data &operator=(audio_data &&other) noexcept;
-            ~audio_data();
 
             // Detects the format and decodes. A file with more than two channels gives unsupported_format.
             [[nodiscard]] static std::expected<audio_data, error> load_from_file(const std::filesystem::path &filename);

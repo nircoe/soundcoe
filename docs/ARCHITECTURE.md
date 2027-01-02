@@ -195,6 +195,7 @@ mutex.
 soundcoe uses a CMake configuration system that automatically selects audio backends for each platform. \
 Dependencies come from FetchContent, with backend setup in `cmake/openal_soft.cmake`. \
 [OpenAL-Soft](https://github.com/kcat/openal-soft) is linked dynamically (not on Emscripten, see below). \
+With GCC and Clang, [OpenAL-Soft](https://github.com/kcat/openal-soft) has no debug info in Debug builds. \
 [dr_libs](https://github.com/mackron/dr_libs) and [stb](https://github.com/nothings/stb) are embedded.
 
 ### Supported Platforms

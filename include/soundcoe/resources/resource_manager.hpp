@@ -11,7 +11,6 @@
 #include <deque>
 #include <expected>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -23,8 +22,8 @@ namespace soundcoe
     {
         struct source_allocation
         {
-            std::unique_ptr<sound_source> m_source;
             std::chrono::steady_clock::time_point m_allocated_time;
+            sound_source m_source;
             sound_priority m_priority = sound_priority::medium;
             bool m_active = false;
         };
@@ -33,25 +32,17 @@ namespace soundcoe
         class resource_manager
         {
             audio_context m_audio_context;
-            std::size_t m_max_sources = 64;
-
+            std::unordered_map<std::string, sound_buffer> m_buffers;
             std::vector<source_allocation> m_source_pool;
             std::deque<std::size_t> m_free_source_indices;
 
-            std::unordered_map<std::string, std::unique_ptr<sound_buffer>> m_buffers;
+            explicit resource_manager(audio_context context);
 
-            bool m_initialized = false;
-
-            void create_source_pool();
+            [[nodiscard]] std::expected<void, error> create_source_pool(std::size_t max_sources);
             [[nodiscard]] bool find_source_to_replace(sound_priority new_priority, std::size_t &replace_index);
 
         public:
-            resource_manager();
-            ~resource_manager();
-
-            [[nodiscard]] std::expected<void, error> initialize(std::size_t max_sources = 64);
-            void shutdown();
-            [[nodiscard]] bool is_initialized() const;
+            [[nodiscard]] static std::expected<resource_manager, error> create(std::size_t max_sources = 64);
 
             [[nodiscard]] std::expected<void, error> upload_buffer(const std::string &key,
                                                                    const audio_data &audio_data_);
