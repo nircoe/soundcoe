@@ -26,6 +26,7 @@ target_link_libraries(soundcoe_tests
     PRIVATE
         soundcoe
         testcoe
+        $<$<BOOL:${SOUNDCOE_LOGGING}>:logcoe>
 )
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")

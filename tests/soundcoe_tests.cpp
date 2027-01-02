@@ -1,9 +1,17 @@
 #include <soundcoe.hpp>
+#include <core/logger.hpp>
 #include <gtest/gtest.h>
 #include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_helpers.hpp>
 #include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#if SOUNDCOE_LOGGING
+    #include <logcoe.hpp>
+#endif
 
 using namespace soundcoe;
 
@@ -78,7 +86,7 @@ TEST_F(PublicApiTests, Lifecycle)
 
     // Test 2: initialize with separate arguments
     {
-        ASSERT_TRUE(initialize(test_audio_files::s_test_root_dir.string(), 8, 32, "sfx", "music", LogLevel::ERROR));
+        ASSERT_TRUE(initialize(test_audio_files::s_test_root_dir.string(), 8, 32, "sfx", "music", log_level::error));
         EXPECT_TRUE(is_initialized());
         shutdown();
         EXPECT_FALSE(is_initialized());
@@ -532,3 +540,79 @@ TEST_F(PublicApiTests, ListenerDefaults)
         expect_vec3_near(get_listener_up(), vec3::up());
     }
 }
+
+#if SOUNDCOE_LOGGING
+//==============================================================================
+//                                   Logging
+//==============================================================================
+
+TEST_F(PublicApiTests, Logging)
+{
+    struct sink_guard
+    {
+        logcoe::sink_id m_id = 0;
+
+        ~sink_guard() { internal::get_logger().remove_sink(m_id); }
+    };
+
+    std::vector<std::string> lines;
+    const sink_guard sink{internal::get_logger().add_sink([&lines](logcoe::log_level, std::string_view line)
+    { lines.emplace_back(line); })};
+
+    auto has_line_with = [&lines](std::string_view text)
+    {
+        for (const auto &line : lines)
+            if (line.find(text) != std::string::npos) return true;
+        return false;
+    };
+    const auto root = test_audio_files::s_test_root_dir.string();
+
+    // Test 1: info lines carry the soundcoe tag
+    {
+        ASSERT_TRUE(initialize(root, 8, 32, "sfx", "music", log_level::info));
+        EXPECT_TRUE(has_line_with("[INFO] [soundcoe]"));
+    }
+
+    // Test 2: the level passed to initialize() applies
+    {
+        shutdown();
+        lines.clear();
+        ASSERT_TRUE(initialize(root, 8, 32, "sfx", "music", log_level::error));
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(has_line_with("[ERROR] [soundcoe]"));
+        EXPECT_FALSE(has_line_with("[INFO]"));
+        EXPECT_FALSE(has_line_with("[WARNING]"));
+    }
+
+    // Test 3: set_log_level() changes the level while initialized
+    {
+        lines.clear();
+        set_log_level(log_level::none);
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(lines.empty());
+
+        set_log_level(log_level::error);
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(has_line_with("[ERROR] [soundcoe]"));
+    }
+
+    // Test 4: nothing is logged after shutdown(), also after set_log_level()
+    {
+        shutdown();
+        lines.clear();
+        set_log_level(log_level::debug);
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(lines.empty());
+    }
+
+    // Test 5: a failed initialize() logs its error, then nothing
+    {
+        ASSERT_FALSE(initialize(root + "/missing", 8, 32, "sfx", "music", log_level::error));
+        EXPECT_TRUE(has_line_with("[ERROR] [soundcoe]"));
+        lines.clear();
+        set_log_level(log_level::debug);
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(lines.empty());
+    }
+}
+#endif

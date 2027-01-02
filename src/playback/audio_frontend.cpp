@@ -1,7 +1,7 @@
 #include <soundcoe/playback/audio_frontend.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/utils/paths.hpp>
-#include <soundcoe_config.hpp>
+#include <core/logger.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -11,10 +11,6 @@
 #include <system_error>
 #include <utility>
 #include <vector>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -171,14 +167,15 @@ namespace soundcoe
             }
 
             if (failed_count > 0)
-                logcoe::warning(std::format("audio_frontend::load_scene: {} of {} files failed to load", failed_count,
-                                            keys->size()));
+                get_logger().warning(std::format("audio_frontend::load_scene: {} of {} files failed to load",
+                                                 failed_count, keys->size()));
 
             std::scoped_lock lock(m_state_mutex);
             if (m_session != session) return not_initialized("load_scene");
             if (!m_cache_index.is_load_running(load))
             {
-                logcoe::info("audio_frontend::load_scene: Scene was unloaded during the load: \"" + scene_name + "\"");
+                get_logger().info("audio_frontend::load_scene: Scene was unloaded during the load: \"" + scene_name +
+                                  "\"");
                 return {};
             }
 
@@ -473,7 +470,7 @@ namespace soundcoe
                                                               std::size_t max_cache_size_mb,
                                                               const std::string &sound_subdir,
                                                               const std::string &music_subdir,
-                                                              LogLevel level)
+                                                              log_level level)
         {
             std::scoped_lock lifecycle_lock(m_lifecycle_mutex);
 
@@ -481,22 +478,24 @@ namespace soundcoe
                 return make_unexpected(error_code::already_initialized, "initialize",
                                        "Need to shutdown soundcoe before initialize it again");
 
-            logcoe::initialize(level, "soundcoe");
+            // Goes silent again if initialize() fails. Its errors are already logged by then
+            struct log_guard
+            {
+                bool m_keep = false;
+
+                ~log_guard()
+                {
+                    if (!m_keep) get_logger().set_log_level(to_logger_level(log_level::none));
+                }
+            } guard;
+            get_logger().set_log_level(to_logger_level(level));
 
             if (!to_path(sound_subdir) || !to_path(music_subdir))
-            {
-                auto failure =
-                    make_unexpected(error_code::invalid_argument, "initialize", "Subfolder names must be valid UTF-8");
-                logcoe::shutdown();
-                return failure;
-            }
+                return make_unexpected(error_code::invalid_argument, "initialize",
+                                       "Subfolder names must be valid UTF-8");
 
             auto audio_root = find_audio_root(audio_root_directory);
-            if (!audio_root)
-            {
-                logcoe::shutdown();
-                return std::unexpected(audio_root.error());
-            }
+            if (!audio_root) return std::unexpected(audio_root.error());
 
             if (m_use_thread)
             {
@@ -507,10 +506,8 @@ namespace soundcoe
                 }
                 catch (const std::system_error &e)
                 {
-                    auto failure = make_unexpected(error_code::resource_exhausted, "initialize",
-                                                   std::format("Failed to start the audio thread: {}", e.what()));
-                    logcoe::shutdown();
-                    return failure;
+                    return make_unexpected(error_code::resource_exhausted, "initialize",
+                                           std::format("Failed to start the audio thread: {}", e.what()));
                 }
             }
 
@@ -519,7 +516,6 @@ namespace soundcoe
             if (!r)
             {
                 m_task_thread.stop();
-                logcoe::shutdown();
                 return r;
             }
 
@@ -543,7 +539,7 @@ namespace soundcoe
             if (has_general)
                 r = load_scene_files("general", *audio_root, session, load);
             else
-                logcoe::warning("audio_frontend::initialize: There is no general audio subdirectory");
+                get_logger().warning("audio_frontend::initialize: There is no general audio subdirectory");
             if (!r)
             {
                 {
@@ -553,7 +549,6 @@ namespace soundcoe
                 }
                 m_task_thread.run_and_wait([this]() { m_engine.shutdown(); });
                 m_task_thread.stop();
-                logcoe::shutdown();
                 return r;
             }
 
@@ -562,7 +557,8 @@ namespace soundcoe
                 m_initialized = true;
                 post([this, master = m_master]() { m_engine.set_master(master); });
             });
-            logcoe::info("audio_frontend::initialize: soundcoe initialized successfully");
+            get_logger().info("audio_frontend::initialize: soundcoe initialized successfully");
+            guard.m_keep = true;
             return {};
         }
 
@@ -584,11 +580,11 @@ namespace soundcoe
                 m_listener = {};
             }
 
-            logcoe::info("audio_frontend::shutdown() called");
+            get_logger().info("audio_frontend::shutdown() called");
             m_task_thread.run_and_wait([this]() { m_engine.shutdown(); });
             m_task_thread.stop();
-            logcoe::info("audio_frontend::shutdown() completed");
-            logcoe::shutdown();
+            get_logger().info("audio_frontend::shutdown() completed");
+            get_logger().set_log_level(to_logger_level(log_level::none));
         }
 
         bool audio_frontend::is_initialized()
@@ -596,6 +592,14 @@ namespace soundcoe
             std::scoped_lock lock(m_state_mutex);
 
             return m_initialized;
+        }
+
+        void audio_frontend::set_log_level(log_level level)
+        {
+            // Without this lock a shutdown() on another thread could finish first and logging would stay on
+            std::scoped_lock lifecycle_lock(m_lifecycle_mutex);
+
+            if (is_initialized()) get_logger().set_log_level(to_logger_level(level));
         }
 
         std::expected<void, error> audio_frontend::load_scene(const std::string &scene_name)
@@ -608,7 +612,7 @@ namespace soundcoe
                 if (!m_initialized) return not_initialized("load_scene");
                 if (m_cache_index.is_scene_loaded(scene_name))
                 {
-                    logcoe::warning("audio_frontend::load_scene: Scene is already loaded: \"" + scene_name + "\"");
+                    get_logger().warning("audio_frontend::load_scene: Scene is already loaded: \"" + scene_name + "\"");
                     return {};
                 }
 

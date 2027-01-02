@@ -29,7 +29,7 @@ namespace soundcoe
         std::string music_subdir = "music";
         std::size_t max_sources = 64;
         std::size_t max_cache_size_mb = UNLIMITED_CACHE;
-        LogLevel level = LogLevel::DEBUG;
+        log_level level = log_level::warning;
     };
 
     /**
@@ -38,7 +38,9 @@ namespace soundcoe
      * audio_root_directory resolves from the executable's folder (web and Android: the working directory). sound_subdir
      * and music_subdir are the folder names for sound effects and music inside "general" and each scene folder.
      * max_sources is how many sound effects and music tracks can play at once. max_cache_size_mb is the size limit in
-     * MB for the cache of loaded audio, UNLIMITED_CACHE removes the limit.
+     * MB for the cache of loaded audio, UNLIMITED_CACHE removes the limit. level is the lowest level soundcoe logs, and
+     * has no effect with SOUNDCOE_LOGGING off. Nothing is logged before initialize(), after shutdown() or after a
+     * failed initialize(), apart from that call's own errors.
      * Scene, file and subfolder names are UTF-8, so MSVC needs /utf-8 for non-English names in code. Pass a
      * non-English audio_root_directory as u8"...", L"..." or a std::filesystem::path, because a narrow string is read
      * in the code page on MSVC and as UTF-8 on MinGW.
@@ -50,7 +52,7 @@ namespace soundcoe
                                                         std::size_t max_cache_size_mb = UNLIMITED_CACHE,
                                                         const std::string &sound_subdir = "sfx",
                                                         const std::string &music_subdir = "music",
-                                                        LogLevel level = LogLevel::DEBUG);
+                                                        log_level level = log_level::warning);
 
     /**
      * Starts soundcoe with the settings from an init_config and loads the optional "general" folder under its
@@ -70,6 +72,9 @@ namespace soundcoe
 
     // Checks if soundcoe is initialized.
     [[nodiscard]] bool is_initialized();
+
+    // Changes the lowest level soundcoe logs, until shutdown(). Does nothing when soundcoe is not initialized.
+    void set_log_level(log_level level);
 
     /**
      * Loads a scene's audio into memory, so its files can be played. scene_name is the scene's folder under the audio

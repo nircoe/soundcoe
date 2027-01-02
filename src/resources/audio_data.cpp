@@ -1,7 +1,6 @@
 #include <soundcoe/resources/audio_data.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/utils/paths.hpp>
-#include <soundcoe_config.hpp>
 #include <dr_libs/dr_mp3.h>
 #include <dr_libs/dr_wav.h>
 #include <stb/stb_vorbis.h>
@@ -17,10 +16,6 @@
 #include <string>
 #include <system_error>
 #include <utility>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {

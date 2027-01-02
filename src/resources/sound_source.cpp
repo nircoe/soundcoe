@@ -1,15 +1,11 @@
 #include <soundcoe/resources/sound_source.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe_config.hpp>
 #include <core/al_call.hpp>
+#include <core/logger.hpp>
 #include <expected>
 #include <format>
 #include <string_view>
 #include <utility>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -39,7 +35,8 @@ namespace soundcoe
             if (this == &other) return *this;
 
             if (auto r = destroy(); !r)
-                logcoe::warning("sound_source::operator=: Failed to destroy the previous source: " + r.error().message);
+                get_logger().warning("sound_source::operator=: Failed to destroy the previous source: " +
+                                     r.error().message);
 
             m_source_id = std::exchange(other.m_source_id, 0);
             m_volume = std::exchange(other.m_volume, 1.0f);
@@ -54,14 +51,14 @@ namespace soundcoe
         sound_source::~sound_source()
         {
             if (auto r = destroy(); !r)
-                logcoe::warning("sound_source::~sound_source: Failed to destroy the source: " + r.error().message);
+                get_logger().warning("sound_source::~sound_source: Failed to destroy the source: " + r.error().message);
         }
 
         std::expected<void, error> sound_source::create()
         {
             if (m_created)
             {
-                logcoe::info("sound_source::create: sound_source is already created");
+                get_logger().info("sound_source::create: sound_source is already created");
                 return {};
             }
 
@@ -72,8 +69,8 @@ namespace soundcoe
                 if (m_source_id != 0)
                 {
                     if (auto deleted = al_call("Delete Unchecked Source", alDeleteSources, 1, &m_source_id); !deleted)
-                        logcoe::warning("sound_source::create: Failed to delete the source: " +
-                                        deleted.error().message);
+                        get_logger().warning("sound_source::create: Failed to delete the source: " +
+                                             deleted.error().message);
                     m_source_id = 0;
                 }
                 return result;
@@ -85,7 +82,7 @@ namespace soundcoe
             if (auto r = set_pitch(1.0f); !r) return r;
             if (auto r = set_looping(false); !r) return r;
 
-            logcoe::info("sound_source::create: sound_source created successfully");
+            get_logger().info("sound_source::create: sound_source created successfully");
             return {};
         }
 
@@ -96,11 +93,11 @@ namespace soundcoe
             if (is_playing() || is_paused())
             {
                 if (auto r = stop(); !r)
-                    logcoe::warning("sound_source::destroy: Failed to stop the source: " + r.error().message);
+                    get_logger().warning("sound_source::destroy: Failed to stop the source: " + r.error().message);
             }
 
             if (auto r = detach_buffer(); !r)
-                logcoe::warning("sound_source::destroy: Failed to detach the buffer: " + r.error().message);
+                get_logger().warning("sound_source::destroy: Failed to detach the buffer: " + r.error().message);
 
             auto r = al_call("Delete Source", alDeleteSources, 1, &m_source_id);
 
@@ -140,7 +137,8 @@ namespace soundcoe
             if (is_playing() || is_paused())
             {
                 if (auto r = stop(); !r)
-                    logcoe::warning("sound_source::detach_buffer: Failed to stop the source: " + r.error().message);
+                    get_logger().warning("sound_source::detach_buffer: Failed to stop the source: " +
+                                         r.error().message);
             }
 
             return al_call("Detach Buffer from Source", alSourcei, m_source_id, AL_BUFFER, 0);
@@ -152,7 +150,7 @@ namespace soundcoe
 
             if (is_playing())
             {
-                logcoe::debug("sound_source::play: sound_source is already playing");
+                get_logger().debug("sound_source::play: sound_source is already playing");
                 return {};
             }
 
@@ -165,7 +163,7 @@ namespace soundcoe
 
             if (is_paused())
             {
-                logcoe::debug("sound_source::pause: sound_source is already paused");
+                get_logger().debug("sound_source::pause: sound_source is already paused");
                 return {};
             }
 
@@ -178,7 +176,7 @@ namespace soundcoe
 
             if (!(is_playing() || is_paused()))
             {
-                logcoe::debug("sound_source::stop: sound_source is already stopped or in initial state");
+                get_logger().debug("sound_source::stop: sound_source is already stopped or in initial state");
                 return {};
             }
 
@@ -280,7 +278,7 @@ namespace soundcoe
         {
             if (!m_created)
             {
-                logcoe::warning("sound_source::get_state: sound_source not created");
+                get_logger().warning("sound_source::get_state: sound_source not created");
                 return sound_state::initial;
             }
 
@@ -327,7 +325,7 @@ namespace soundcoe
         {
             if (!m_created)
             {
-                logcoe::warning("sound_source::get_buffer_id: sound_source not created");
+                get_logger().warning("sound_source::get_buffer_id: sound_source not created");
                 return 0;
             }
 

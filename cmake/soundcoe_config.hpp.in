@@ -3,33 +3,3 @@
 
 #cmakedefine01 SOUNDCOE_LOGGING
 #cmakedefine01 SOUNDCOE_FAIL_POINTS
-
-#if !SOUNDCOE_LOGGING && !defined(LOGCOE_STUBS)
-    #define LOGCOE_STUBS
-    #include <string>
-    namespace logcoe
-    {
-        enum class LogLevel { DEBUG, INFO, WARNING, ERROR, NONE };
-
-        inline void initialize([[maybe_unused]] LogLevel level = LogLevel::DEBUG,
-                                [[maybe_unused]] const std::string& defaultSource = "",
-                                [[maybe_unused]] bool enableConsole = true,
-                                [[maybe_unused]] bool enableFile = false,
-                                [[maybe_unused]] const std::string &filename = "logcoe.log") { }
-
-        inline void shutdown() { }
-        inline void setLogLevel([[maybe_unused]] LogLevel level) { }
-        inline void debug([[maybe_unused]] const std::string &message, 
-                            [[maybe_unused]] const std::string &source = "",
-                            [[maybe_unused]] bool flush = true) { }
-        inline void info([[maybe_unused]] const std::string &message, 
-                            [[maybe_unused]] const std::string &source = "", 
-                            [[maybe_unused]] bool flush = true) { }
-        inline void warning([[maybe_unused]] const std::string &message, 
-                            [[maybe_unused]] const std::string &source = "", 
-                            [[maybe_unused]] bool flush = true) { }
-        inline void error([[maybe_unused]] const std::string &message, 
-                            [[maybe_unused]] const std::string &source = "", 
-                            [[maybe_unused]] bool flush = true) { }
-    } // namespace logcoe
-#endif

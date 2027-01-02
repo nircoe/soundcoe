@@ -1,19 +1,21 @@
 #pragma once
 
-#include <soundcoe_config.hpp>
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <string_view>
 #include <utility>
 
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
-
 namespace soundcoe
 {
-    using LogLevel = logcoe::LogLevel;
+    enum class log_level
+    {
+        debug,
+        info,
+        warning,
+        error,
+        none
+    };
 
     constexpr std::size_t UNLIMITED_CACHE = std::numeric_limits<std::size_t>::max();
 

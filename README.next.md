@@ -29,6 +29,8 @@ Thread-safe, single include.
 These are fetched automatically:
 - [OpenAL-Soft](https://github.com/kcat/openal-soft): audio backend (web uses Emscripten's OpenAL)
 - [logcoe](https://github.com/nircoe/logcoe): logging, only with `set(SOUNDCOE_LOGGING ON)` (off by default). \
+  soundcoe's lines are tagged `soundcoe` and go to the console. \
+  If your game brings its own logcoe, it needs v0.2.0 or newer. \
   The `SOUNDCOE_USE_LOGCOE` option of v0.1.0 does nothing
 - [testcoe](https://github.com/nircoe/testcoe): test framework, only when building the tests
 
@@ -106,7 +108,7 @@ Functions that can fail return `std::expected<T, soundcoe::error>` (`std::expect
 is no value). \
 Check the result before using it. \
 The error has a `code` (a `soundcoe::error_code`) and a `message`. \
-With logging on, errors are also logged once when they happen.
+With logging on, errors are also logged once when they happen, from `initialize()` to `shutdown()`.
 
 Except on web, `play_*` returns before the sound starts. \
 If it can't start (OpenAL error, or all sources taken by higher priorities), that is logged and the handle becomes
@@ -130,8 +132,11 @@ auto result = soundcoe::initialize(
     soundcoe::UNLIMITED_CACHE, // Cache size MB (default: unlimited, cap it once you've profiled real usage)
     "sfx",           // Sound subdirectory inside each scene/general (default: "sfx")
     "music",         // Music subdirectory inside each scene/general (default: "music")
-    soundcoe::LogLevel::DEBUG  // Log level (default: DEBUG)
+    soundcoe::log_level::warning  // Log level (default: warning)
 );
+
+// Change the log level later. Does nothing before initialize() or after shutdown()
+soundcoe::set_log_level(soundcoe::log_level::debug);
 ```
 
 Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your

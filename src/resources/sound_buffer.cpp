@@ -1,12 +1,8 @@
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <soundcoe_config.hpp>
 #include <core/al_call.hpp>
+#include <core/logger.hpp>
 #include <utility>
-
-#if SOUNDCOE_LOGGING
-    #include <logcoe.hpp>
-#endif
 
 namespace soundcoe
 {
@@ -22,8 +18,8 @@ namespace soundcoe
             if (!result && m_buffer_id != 0)
             {
                 if (auto deleted = al_call("Delete Unfilled Buffer", alDeleteBuffers, 1, &m_buffer_id); !deleted)
-                    logcoe::warning("sound_buffer::generate_buffer: Failed to delete the buffer: " +
-                                    deleted.error().message);
+                    get_logger().warning("sound_buffer::generate_buffer: Failed to delete the buffer: " +
+                                         deleted.error().message);
                 m_buffer_id = 0;
             }
 
@@ -75,7 +71,7 @@ namespace soundcoe
             if (auto r = generate_buffer(audio_data_.get_pcm_data()); !r) return r;
 
             m_loaded = true;
-            logcoe::info("sound_buffer::load: sound_buffer loaded successfully");
+            get_logger().info("sound_buffer::load: sound_buffer loaded successfully");
             return {};
         }
 
@@ -117,7 +113,7 @@ namespace soundcoe
             if (auto r = generate_buffer(data); !r) return r;
 
             m_loaded = true;
-            logcoe::info("sound_buffer::load_from_memory: sound_buffer loaded successfully");
+            get_logger().info("sound_buffer::load_from_memory: sound_buffer loaded successfully");
             return {};
         }
 
@@ -126,7 +122,7 @@ namespace soundcoe
             if (!m_loaded || !m_buffer_id) return;
 
             if (auto r = al_call("Unload Buffer", alDeleteBuffers, 1, &m_buffer_id); !r)
-                logcoe::warning("sound_buffer::unload: Failed to delete the buffer: " + r.error().message);
+                get_logger().warning("sound_buffer::unload: Failed to delete the buffer: " + r.error().message);
             m_buffer_id = 0;
             m_loaded = false;
         }
