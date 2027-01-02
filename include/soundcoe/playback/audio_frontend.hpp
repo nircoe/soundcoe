@@ -122,8 +122,8 @@ namespace soundcoe
 #endif
             }
 
-            // The caller holds the state mutex for post(), is_file_in_use(), cache_file(), begin_scene_load() and
-            // publish(). The other private functions lock it themselves.
+            // The caller holds the state mutex for post(), is_file_in_use(), cache_file() and publish(). The other
+            // private functions lock it themselves.
             std::size_t post(std::function<void()> command);
             [[nodiscard]] bool is_file_in_use(const std::string &key) const;
             [[nodiscard]] std::expected<void, error> cache_file(const std::string &key, audio_data data);

@@ -129,6 +129,7 @@ namespace soundcoe
         std::expected<scene_load, error> audio_frontend::begin_scene_load(const std::string &scene_name,
                                                                           std::string_view method)
         {
+            std::scoped_lock lock(m_state_mutex);
             if (!m_initialized) return not_initialized(method);
 
             const std::size_t load = ++m_last_load;
@@ -643,10 +644,7 @@ namespace soundcoe
 
         std::expected<void, error> audio_frontend::load_scene(const std::string &scene_name)
         {
-            std::unique_lock lock(m_state_mutex);
             auto load = begin_scene_load(scene_name, "load_scene");
-            lock.unlock();
-
             if (!load) return std::unexpected(load.error());
             return load_scene_files(*load);
         }
@@ -656,10 +654,7 @@ namespace soundcoe
             auto promise = std::make_shared<std::promise<std::expected<void, error>>>();
             auto result = promise->get_future();
 
-            std::unique_lock lock(m_state_mutex);
             auto load = begin_scene_load(scene_name, "load_scene_async");
-            lock.unlock();
-
             if (!load)
             {
                 promise->set_value(std::unexpected(load.error()));
