@@ -38,15 +38,15 @@ namespace soundcoe
                 return {};
             }
 
-            if (auto r = m_audio_context.initialize(); !r) return r;
+            auto context = audio_context::create(max_sources);
+            if (!context) return std::unexpected(context.error());
+            m_audio_context.emplace(std::move(*context));
 
             m_max_sources = max_sources;
 
             if (auto r = create_source_pool(); !r)
             {
-                if (auto closed = m_audio_context.shutdown(); !closed)
-                    get_logger().warning("resource_manager::initialize: Failed to shutdown the audio_context: " +
-                                         closed.error().message);
+                m_audio_context.reset();
                 return r;
             }
 
@@ -63,9 +63,7 @@ namespace soundcoe
             m_buffers.clear();
             m_free_source_indices.clear();
 
-            if (auto r = m_audio_context.shutdown(); !r)
-                get_logger().warning("resource_manager::shutdown: Failed to shutdown the audio_context: " +
-                                     r.error().message);
+            m_audio_context.reset();
 
             m_initialized = false;
         }

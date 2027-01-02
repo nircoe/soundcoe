@@ -36,12 +36,6 @@ jobs:
       with:
         submodules: 'recursive'
 
-    - name: Setup Emscripten cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ env.EM_CACHE_FOLDER }}
-        key: emsdk-${{ matrix.emsdk-version }}-${{ runner.os }}
-
     - name: Setup Emscripten SDK
       uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
       with:

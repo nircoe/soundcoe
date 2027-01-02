@@ -5,8 +5,10 @@
 #include <AL/alc.h>
 #include <gtest/gtest.h>
 #include <testcoe.hpp>
+#include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
@@ -20,11 +22,14 @@ TESTCOE_DESCRIBE_SUITE(ErrorHandlerTests, "ErrorHandler functionality tests");
 class ErrorHandlerTests : public ::testing::Test
 {
 protected:
-    audio_context m_audio_context;
+    std::optional<audio_context> m_audio_context;
 
-    void SetUp() override { ASSERT_TRUE(m_audio_context.initialize()); }
-
-    void TearDown() override { static_cast<void>(m_audio_context.shutdown()); }
+    void SetUp() override
+    {
+        auto context = audio_context::create(64);
+        ASSERT_TRUE(context);
+        m_audio_context.emplace(std::move(*context));
+    }
 };
 
 TEST_F(ErrorHandlerTests, ErrorStrings)
@@ -82,15 +87,15 @@ TEST_F(ErrorHandlerTests, CheckALCError)
 {
     // Test 1: no pending error is a success
     {
-        static_cast<void>(alcGetError(m_audio_context.get_device()));
-        EXPECT_TRUE(error_handler::check_alc_error(m_audio_context.get_device(), "Test Operation").has_value());
+        static_cast<void>(alcGetError(m_audio_context->get_device()));
+        EXPECT_TRUE(error_handler::check_alc_error(m_audio_context->get_device(), "Test Operation").has_value());
     }
 
     // Test 2: a bad call gives an alc_error with the ALC error name in the message
     {
-        alcGetString(m_audio_context.get_device(), 999999);
+        alcGetString(m_audio_context->get_device(), 999999);
 
-        auto r = error_handler::check_alc_error(m_audio_context.get_device(), "Test Operation");
+        auto r = error_handler::check_alc_error(m_audio_context->get_device(), "Test Operation");
         ASSERT_FALSE(r);
         EXPECT_EQ(r.error().code, error_code::alc_error);
         EXPECT_NE(r.error().message.find("ALC_INVALID_ENUM"), std::string::npos);

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -27,16 +28,16 @@ TESTCOE_DESCRIBE_SUITE(SoundBufferTests, "SoundBuffer loading and management tes
 class SoundBufferTests : public ::testing::Test
 {
 private:
-    audio_context m_audio_context;
+    std::optional<audio_context> m_audio_context;
 
 protected:
     void SetUp() override
     {
         test_audio_files::create_test_files();
-        ASSERT_TRUE(m_audio_context.initialize());
+        auto context = audio_context::create(64);
+        ASSERT_TRUE(context);
+        m_audio_context.emplace(std::move(*context));
     }
-
-    void TearDown() override { static_cast<void>(m_audio_context.shutdown()); }
 
     static void SetUpTestSuite() { test_audio_files::create_test_files(); }
     static void TearDownTestSuite() { test_audio_files::cleanup(); }

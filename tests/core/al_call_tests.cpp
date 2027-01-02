@@ -5,7 +5,9 @@
 #include <gtest/gtest.h>
 #include <testcoe.hpp>
 #include <utils/test_fail_points.hpp>
+#include <optional>
 #include <string>
+#include <utility>
 
 using namespace soundcoe;
 using namespace soundcoe::internal;
@@ -19,16 +21,19 @@ TESTCOE_DESCRIBE_SUITE(AlCallTests, "checked OpenAL and ALC call tests");
 class AlCallTests : public ::testing::Test
 {
 protected:
-    audio_context m_audio_context;
+    std::optional<audio_context> m_audio_context;
 
-    void SetUp() override { ASSERT_TRUE(m_audio_context.initialize()); }
-
-    void TearDown() override { static_cast<void>(m_audio_context.shutdown()); }
+    void SetUp() override
+    {
+        auto context = audio_context::create(64);
+        ASSERT_TRUE(context);
+        m_audio_context.emplace(std::move(*context));
+    }
 };
 
 TEST_F(AlCallTests, Failures)
 {
-    ALCdevice *device = m_audio_context.get_device();
+    ALCdevice *device = m_audio_context->get_device();
 
     // Test 1: an armed point skips the real call
     {
@@ -69,7 +74,7 @@ TEST_F(AlCallTests, CurrentContext)
     {
         auto current = alc_current_context("Current");
         ASSERT_TRUE(current);
-        EXPECT_EQ(*current, m_audio_context.get_context());
+        EXPECT_EQ(*current, m_audio_context->get_context());
 
         ASSERT_TRUE(alcMakeContextCurrent(nullptr));
         auto none = alc_current_context("Current");
