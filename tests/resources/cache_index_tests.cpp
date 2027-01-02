@@ -53,7 +53,7 @@ protected:
         ASSERT_TRUE(keys);
         for (const auto &file : *keys)
             ASSERT_TRUE(index.insert(file, 1, 1, unused));
-        index.add_scene(scene);
+        index.add_scene(scene, *keys);
     }
 };
 
@@ -147,8 +147,8 @@ TEST_F(CacheIndexTests, Scenes)
     {
         SCOPED_TRACE(name);
         cache_index index(m_root, UNLIMITED_CACHE);
-        index.add_scene(name);
-        index.add_scene("scene10");
+        index.add_scene(name, {});
+        index.add_scene("scene10", {});
         ASSERT_TRUE(index.insert(key("scene1/a.wav"), 1, 1, unused));
         ASSERT_TRUE(index.insert(key("scene10/a.wav"), 1, 2, unused));
 
@@ -183,7 +183,7 @@ TEST_F(CacheIndexTests, FindFile)
         ASSERT_FALSE(before);
         EXPECT_EQ(before.error().code, error_code::file_not_found);
 
-        index.add_scene("sounds");
+        index.add_scene("sounds", {});
         auto found = index.find_file("test1.wav");
         ASSERT_TRUE(found);
         EXPECT_EQ(*found, key("sounds/test1.wav"));
@@ -199,8 +199,8 @@ TEST_F(CacheIndexTests, FindFile)
             test_audio_files::create_wav_file(m_root / scene / "same.wav", 1000);
         }
         cache_index index(m_root, UNLIMITED_CACHE);
-        index.add_scene("second");
-        index.add_scene("first");
+        index.add_scene("second", {});
+        index.add_scene("first", {});
 
         auto found = index.find_file("same.wav");
 
@@ -211,13 +211,60 @@ TEST_F(CacheIndexTests, FindFile)
     // Test 3: a cached file is found even when it is gone from disk
     {
         cache_index index(m_root, UNLIMITED_CACHE);
-        index.add_scene("sounds");
+        index.add_scene("sounds", {});
         ASSERT_TRUE(index.insert(key("sounds/gone.wav"), 1, 1, unused));
 
         auto found = index.find_file("gone.wav");
 
         ASSERT_TRUE(found);
         EXPECT_EQ(*found, key("sounds/gone.wav"));
+    }
+
+    // Test 4: a listed file is found after it is deleted from disk
+    {
+        std::filesystem::create_directories(m_root / "listed");
+        test_audio_files::create_wav_file(m_root / "listed" / "deleted.wav", 1000);
+        auto keys = cache_index::scan_scene(m_root, "listed");
+        ASSERT_TRUE(keys);
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.add_scene("listed", *keys);
+        std::filesystem::remove(m_root / "listed" / "deleted.wav");
+
+        auto found = index.find_file("deleted.wav");
+
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, key("listed/deleted.wav"));
+    }
+
+    // Test 5: a file added after the load is found, and still found after it is deleted again
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.add_scene("sounds", {});
+        EXPECT_FALSE(index.find_file("later.wav"));
+
+        test_audio_files::create_wav_file(m_root / "sounds" / "later.wav", 1000);
+        EXPECT_TRUE(index.find_file("later.wav"));
+        std::filesystem::remove(m_root / "sounds" / "later.wav");
+
+        auto found = index.find_file("later.wav");
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, key("sounds/later.wav"));
+    }
+
+    // Test 6: a file added to an earlier scene doesn't replace the listed one of a later scene
+    {
+        for (const char *scene : {"earlier", "later"})
+            std::filesystem::create_directories(m_root / scene);
+        test_audio_files::create_wav_file(m_root / "later" / "shared.wav", 1000);
+        cache_index index(m_root, UNLIMITED_CACHE);
+        load_scene(index, "earlier");
+        load_scene(index, "later");
+        test_audio_files::create_wav_file(m_root / "earlier" / "shared.wav", 1000);
+
+        auto found = index.find_file("shared.wav");
+
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, key("later/shared.wav"));
     }
 }
 
@@ -281,6 +328,55 @@ TEST_F(CacheIndexTests, RunningLoads)
 
         EXPECT_TRUE(index.remove_scene("").empty());
         EXPECT_TRUE(index.contains(key("sounds/test1.wav")));
+    }
+
+    // Test 5: a file of a loading scene gives invalid_state until the load ends, a name it doesn't have is not found
+    {
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.begin_load(1, "sounds");
+
+        auto loading = index.find_file("test1.wav");
+        ASSERT_FALSE(loading);
+        EXPECT_EQ(loading.error().code, error_code::invalid_state);
+
+        auto unknown = index.find_file("nonexistent.wav");
+        ASSERT_FALSE(unknown);
+        EXPECT_EQ(unknown.error().code, error_code::file_not_found);
+
+        index.end_load(1);
+        auto ended = index.find_file("test1.wav");
+        ASSERT_FALSE(ended);
+        EXPECT_EQ(ended.error().code, error_code::file_not_found);
+    }
+
+    // Test 6: a loaded scene wins over a loading one when both have the name
+    {
+        for (const char *scene : {"loading", "loaded"})
+        {
+            std::filesystem::create_directories(m_root / scene);
+            test_audio_files::create_wav_file(m_root / scene / "both.wav", 1000);
+        }
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.begin_load(1, "loading");
+        index.add_scene("loaded", {});
+
+        auto found = index.find_file("both.wav");
+
+        ASSERT_TRUE(found);
+        EXPECT_EQ(*found, key("loaded/both.wav"));
+    }
+
+    // Test 7: a load with an empty or invalid name has no files. The empty one would match from the audio root.
+    for (const std::string name : {"", "\xFF"})
+    {
+        SCOPED_TRACE(::testing::PrintToString(name));
+        cache_index index(m_root, UNLIMITED_CACHE);
+        index.begin_load(1, name);
+
+        auto found = index.find_file("sounds/test1.wav");
+
+        ASSERT_FALSE(found);
+        EXPECT_EQ(found.error().code, error_code::file_not_found);
     }
 }
 
@@ -399,7 +495,7 @@ TEST_F(CacheIndexTests, FilesystemErrors)
     // Test 2: a long file name is simply not found
     {
         cache_index index(m_root, UNLIMITED_CACHE);
-        index.add_scene("sounds");
+        index.add_scene("sounds", {});
 
         auto r = index.find_file(std::string(300, 'a') + ".wav");
 
@@ -456,7 +552,7 @@ TEST_F(CacheIndexTests, NonEnglishNames)
 TEST_F(CacheIndexTests, InvalidNames)
 {
     cache_index index(m_root, UNLIMITED_CACHE);
-    index.add_scene("sounds");
+    index.add_scene("sounds", {});
 
     // Test 1: a stray byte, a cut sequence, an overlong form, a surrogate and a code point over the limit
     {

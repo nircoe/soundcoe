@@ -4,7 +4,9 @@
 #include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
 #include <utils/test_helpers.hpp>
+#include <chrono>
 #include <cstddef>
+#include <future>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -115,6 +117,15 @@ TEST_F(PublicApiTests, Lifecycle)
         EXPECT_FALSE(is_scene_loaded("scene1"));
 
         EXPECT_FALSE(load_scene("nonexistent").has_value());
+
+        auto loaded = load_scene_async("scene1");
+        ASSERT_EQ(loaded.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+        EXPECT_TRUE(loaded.get());
+        EXPECT_TRUE(is_scene_loaded("scene1"));
+
+        auto missing = load_scene_async("nonexistent");
+        ASSERT_EQ(missing.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+        EXPECT_FALSE(missing.get().has_value());
     }
 }
 

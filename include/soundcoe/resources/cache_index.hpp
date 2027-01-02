@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace soundcoe
@@ -26,10 +27,16 @@ namespace soundcoe
                 std::size_t m_last_used;
             };
 
+            struct loaded_scene
+            {
+                std::unordered_set<std::string> m_files;
+                std::string m_name;
+            };
+
             std::unordered_map<std::string, entry> m_entries;
             std::unordered_map<std::size_t, std::string> m_loads; // scene name of each running load
             std::filesystem::path m_audio_root;
-            std::vector<std::string> m_scenes;
+            std::vector<loaded_scene> m_scenes;
             std::size_t m_max_size = 0;
             std::size_t m_size = 0;
             std::size_t m_use_counter = 0;
@@ -51,13 +58,14 @@ namespace soundcoe
             // False once remove_scene() ended the load.
             [[nodiscard]] bool is_load_running(std::size_t load) const;
 
-            void add_scene(const std::string &scene_name);
+            void add_scene(const std::string &scene_name, const std::vector<std::string> &keys);
             // Also ends the running loads of the scene. Returns the keys that are no longer cached.
             [[nodiscard]] std::vector<std::string> remove_scene(const std::string &scene_name);
             [[nodiscard]] bool is_scene_loaded(const std::string &scene_name) const;
 
-            // Looks for the file in the loaded scenes, in load order.
-            [[nodiscard]] std::expected<std::string, error> find_file(const std::string &filename) const;
+            // Looks in the file lists of the loaded scenes first, then on disk. Each time in load order. A file found
+            // on disk is added to its scene's list. A file of a scene that is still loading gives invalid_state.
+            [[nodiscard]] std::expected<std::string, error> find_file(const std::string &filename);
 
             /**
              * Adds a file that isn't cached yet and returns the keys evicted for it. Only files that aren't in use are

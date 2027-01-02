@@ -90,12 +90,23 @@ They forward to an `audio_frontend` singleton.
 ### audio_frontend
 `include/soundcoe/playback/audio_frontend.hpp` answers every public call from its own tables and posts the OpenAL work
 as commands. \
-It also decodes audio files, on the calling thread.
+It also decodes audio files: on the calling thread, or on the loader thread for `load_scene_async`. \
+A scene load waits for each file's upload before it decodes the next, so decoded audio doesn't pile up in memory.
 
 ### cache_index
 `include/soundcoe/resources/cache_index.hpp` tracks the loaded scenes, the running loads and the cached files, and
 picks what to evict. \
 The scene name is used directly as a subdirectory of the audio root, and `initialize()` loads `general/` if it exists.
+
+Each loaded scene keeps the list of its files, so a play finds a listed file without a disk check. \
+A file in no list is looked up on disk, in load order, and added to its scene's list. \
+A file of a scene that is still loading gives `invalid_state`, unless a loaded scene has a file with that name.
+
+The lists change what a play finds until the scene is reloaded:
+- A file added to a loaded scene's folder doesn't replace a same-named file listed by another scene. \
+  The same goes for files the scan doesn't list: under a symlinked subfolder, or typed in another case on Windows and
+  macOS.
+- A listed file that was deleted and evicted fails to play, even if a later scene has a file with that name.
 
 ### paths
 `include/soundcoe/utils/paths.hpp` converts between caller names, filesystem paths and cache keys. \
@@ -119,7 +130,8 @@ Otherwise the lowest-priority, oldest source is stopped and taken, unless every 
 [dr_libs](https://github.com/mackron/dr_libs), and OGG (stb_vorbis) from [stb](https://github.com/nothings/stb).
 
 ### Core Layer
-- **task_thread**: Runs posted commands in order, plus a step that repeats while there is work
+- **task_thread**: Runs posted commands in order, plus a step that repeats while there is work. \
+  The audio thread and the loader thread are each one
 - **audio_context**: OpenAL device and context management
 - **error_handler**: Creates and logs `error` values (`make_error`)
 - **error**: `error_code` enum and the `error` struct (code and message), in `core/error.hpp`
@@ -131,19 +143,27 @@ Otherwise the lowest-priority, oldest source is stopped and taken, unless every 
 
 ## Threading
 
-All OpenAL calls and fades run on one audio thread, which starts in `initialize()` and stops in `shutdown()`. \
+All OpenAL calls and fades run on one audio thread. \
+A second thread, the loader, runs `load_scene_async`. \
+Both start in `initialize()` and stop in `shutdown()`. \
 Any thread can call the API.
 
 ### How a Call Works
 A call checks its arguments against the frontend's tables, updates them, posts a command and returns. \
-Apart from `initialize()` and `shutdown()`, no call waits for the audio thread. \
+Apart from `initialize()`, `shutdown()` and `load_scene`, no call waits for the audio thread. \
 State queries answer from the same tables, so right after `pause_sound()`, `is_sound_paused()` is already true.
 
 `play_*`, `fade_in_*` and `load_scene` decode files that aren't cached on the calling thread before they return.
 
+`load_scene_async` returns a `std::future` at once. \
+Async loads run one at a time, in call order, and `load_scene` doesn't wait for them. \
+`unload_scene` ends a running or waiting load of its scene without waiting for it. \
+`shutdown()` finishes every waiting load with `not_initialized`, and can wait for the file being decoded.
+
 The audio thread runs commands in the order they were posted. \
 While something is playing or fading (a paused fade doesn't count), it also runs a step about every 10 ms, which
-advances the fades and copies the real playback states back to the frontend.
+advances the fades and copies the real playback states back to the frontend. \
+A load's upload wait is behind every command already queued, so a nonstop flood of plays can stall the load.
 
 Some failures show up only after the call returned. \
 A sound that can't start (OpenAL error, or every source outranks it) is logged and its handle becomes invalid. \
@@ -153,7 +173,8 @@ A handle whose source was taken by a new sound becomes invalid too.
 `update()` does nothing on native platforms.
 
 ### Web
-The web build has no audio thread. \
+The web build has no audio thread and no loader thread. \
+`load_scene_async` loads inside the call and returns a ready future, so it gains nothing over `load_scene`. \
 Each call runs its own commands, and `update()` advances the fades and finds
 sounds that ended or were cut off, so call it once per frame.
 
@@ -166,7 +187,8 @@ sounds that ended or were cut off, so call it once per frame.
 and a state mutex for its tables. \
 The state mutex is never held during a decode, a directory scan, a wait or an OpenAL call.
 
-Lock order: lifecycle mutex, `task_thread` run mutex, state mutex, `task_thread` queue mutex.
+Lock order: lifecycle mutex, loader thread's run mutex, audio thread's run mutex, state mutex, either thread's queue
+mutex.
 
 ## Platform Support & Audio Backends
 
@@ -248,6 +270,7 @@ The two options cannot both be ON.
 - The singleton is constructed on first use. \
   Call `initialize()` before anything else. \
   Before it, `play_*`, `fade_in_*`, `load_scene`, `unload_scene` and the listener setters return `not_initialized`,
+  the `load_scene_async` future holds it,
   and calls that take a handle (`pause_sound`, `is_sound_playing`, ...) return `invalid_handle`.
 - Cleanup is explicit through `shutdown()`.
 - Source pools are pre-created, so playback does not create sources. \
@@ -256,11 +279,13 @@ The two options cannot both be ON.
 - When a new file doesn't fit the cache limit, files that aren't in use are evicted, the one used longest ago first.
 - A file is in use while a handle refers to it, a finished sound included until it is stopped or its source is reused.
 - A file that still doesn't fit evicts nothing. \
-  `play_*` and `fade_in_*` return `resource_exhausted`, `load_scene` logs and skips it.
+  `play_*` and `fade_in_*` return `resource_exhausted`, a scene load logs and skips it.
+- While you switch scenes, both are loaded, so a cache limit has to fit both and `general/`. \
+  Otherwise files that aren't in use are evicted, and a file that still doesn't fit is skipped.
 - Only `unload_scene` removes a file that is in use. \
   It stops what plays from it.
-- An `unload_scene` during a `load_scene` of the same scene also ends that load, so none of its files stay cached. \
-  The `load_scene` call still succeeds.
+- An `unload_scene` during a load of the same scene also ends that load, so none of its files stay cached. \
+  The load still succeeds.
 
 ## Error Handling
 

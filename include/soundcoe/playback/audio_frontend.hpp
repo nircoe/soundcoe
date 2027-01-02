@@ -12,6 +12,7 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <initializer_list>
 #include <mutex>
 #include <string>
@@ -38,6 +39,15 @@ namespace soundcoe
             std::size_t m_next_handle = 1;
         };
 
+        struct scene_load
+        {
+            std::filesystem::path m_audio_root;
+            std::string m_scene_name;
+            std::string_view m_method;
+            std::size_t m_session;
+            std::size_t m_load;
+        };
+
         struct listener_values
         {
             vec3 m_position;
@@ -48,10 +58,10 @@ namespace soundcoe
 
         /**
          * Answers every public call from its own tables and posts the OpenAL work as commands. Any thread may call it.
-         * m_state_mutex guards everything except m_task_thread, which has its own locks, and m_engine and
-         * m_last_run_command, which only commands and the step touch. It is never held during a decode, a directory
-         * scan, a wait or an OpenAL call. Lock order: m_lifecycle_mutex, the run mutex of m_task_thread, m_state_mutex,
-         * the queue mutex of m_task_thread.
+         * m_state_mutex guards everything except m_task_thread and m_load_thread, which have their own locks, and
+         * m_engine and m_last_run_command, which only commands and the step touch. It is never held during a decode, a
+         * directory scan, a wait or an OpenAL call. Lock order: m_lifecycle_mutex, the run mutex of m_load_thread, the
+         * run mutex of m_task_thread, m_state_mutex, the queue mutex of either.
          */
         class audio_frontend
         {
@@ -73,6 +83,7 @@ namespace soundcoe
             std::size_t m_last_command = 0;
             std::size_t m_last_run_command = 0;
             task_thread m_task_thread;
+            task_thread m_load_thread;
 #if SOUNDCOE_FAIL_POINTS
             std::function<std::expected<audio_data, error>(const std::filesystem::path &)> m_decode =
                 audio_data::load_from_file;
@@ -116,10 +127,10 @@ namespace soundcoe
             std::size_t post(std::function<void()> command);
             [[nodiscard]] bool is_file_in_use(const std::string &key) const;
             [[nodiscard]] std::expected<void, error> cache_file(const std::string &key, audio_data data);
-            [[nodiscard]] std::expected<void, error> load_scene_files(const std::string &scene_name,
-                                                                      const std::filesystem::path &audio_root,
-                                                                      std::size_t session,
-                                                                      std::size_t load);
+            [[nodiscard]] std::expected<scene_load, error> begin_scene_load(const std::string &scene_name,
+                                                                            std::string_view method);
+            [[nodiscard]] std::expected<void, error> load_scene_files(const scene_load &load);
+            void stop_threads();
 
             using start_function = std::function<void(std::size_t handle, const std::string &key)>;
             [[nodiscard]] std::expected<std::size_t, error> play(playback_table &table,
@@ -210,6 +221,7 @@ namespace soundcoe
             void set_log_level(log_level level);
 
             [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);
+            [[nodiscard]] std::future<std::expected<void, error>> load_scene_async(const std::string &scene_name);
             [[nodiscard]] std::expected<void, error> unload_scene(const std::string &scene_name);
             [[nodiscard]] bool is_scene_loaded(const std::string &scene_name);
 

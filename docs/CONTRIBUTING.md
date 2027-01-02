@@ -191,5 +191,6 @@ Examples:
 - Only commands and the step touch `sound_manager`. \
   It and the classes under it have no mutex.
 - Never hold the state mutex during a decode, a directory scan, a wait or an OpenAL call.
-- Lock order: lifecycle mutex, `task_thread` run mutex, state mutex, `task_thread` queue mutex.
-- A posted command must not call `run_and_wait()`, `run_pending()` or `stop()` on the `task_thread`.
+- Lock order: lifecycle mutex, loader thread's run mutex, audio thread's run mutex, state mutex, either thread's queue
+  mutex.
+- A posted command must not call `run_and_wait()`, `run_pending()` or `stop()` on its own `task_thread`.
