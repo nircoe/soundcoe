@@ -18,6 +18,7 @@ Thread-safe, single include.
 - Scenes, fade effects, 3D audio and handle-based control
 - Thread-safe, callable from any thread
 - Playback and fades run on their own audio thread (except on web)
+- Scenes can load in the background (except on web)
 - Source pooling and buffer caching
 
 ## Requirements
@@ -147,7 +148,11 @@ On constrained targets, use a lower `max_sources` (default 64) and a real cache 
 `sound_handle` and `music_handle` are separate types, so a sound handle can't be passed to a music function.
 
 The full function list is documented in the docstrings of `include/soundcoe.hpp`. \
-When changing scenes, load the next scene before unloading the previous one.
+When changing scenes, load the next scene before unloading the previous one. \
+A cache limit has to fit both scenes and `general/` during the switch.
+
+`load_scene_async` loads on another thread and returns a `std::future` with the result. \
+On web it loads inside the call, so it gains nothing over `load_scene`.
 
 ## Supported Audio Formats
 

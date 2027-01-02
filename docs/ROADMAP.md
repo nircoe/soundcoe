@@ -10,10 +10,10 @@
 - Cross-platform support (Windows, Linux, macOS, WebAssembly/Emscripten) with OpenAL backend
 - Typed error handling with `std::expected` and `error_code`
 - Dedicated audio thread, so game threads don't wait on OpenAL (except on web)
+- Async scene loading with `load_scene_async` (except on web)
 
 ## Future Plans
 
-- Non-blocking scene loading
 - Audio streaming: Large music files streamed to reduce memory usage
 - Audio effects: Reverb, echo, filtering with real-time processing
 
