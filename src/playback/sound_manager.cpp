@@ -44,7 +44,7 @@ namespace soundcoe
 
         sound_source &sound_manager::get_source(const active_audio &audio)
         {
-            return m_resource_manager.get_source_allocation(audio.m_source_index)->get().m_source;
+            return m_resource_manager->get_source_allocation(audio.m_source_index)->get().m_source;
         }
 
         bool sound_manager::is_category_muted(bool category_mute) const
@@ -302,7 +302,7 @@ namespace soundcoe
                 case sound_state::stopped:
                     if (auto r = source.stop(); !r) return r;
 
-                    m_resource_manager.release_source(source);
+                    m_resource_manager->release_source(source);
                     active_audio_.erase(*found);
                     return {};
                 case sound_state::initial:
@@ -335,7 +335,7 @@ namespace soundcoe
                         r = source.stop();
                         if (r)
                         {
-                            m_resource_manager.release_source(source);
+                            m_resource_manager->release_source(source);
                             it = active_audio_.erase(it);
                             continue;
                         }
@@ -367,11 +367,16 @@ namespace soundcoe
                                                        const vec3 &position,
                                                        const vec3 &velocity)
         {
-            auto buffer = m_resource_manager.get_buffer(key);
+            if (!m_resource_manager)
+                return std::unexpected(error_handler::make_error(
+                    error_code::not_initialized,
+                    std::format("sound_manager::{}: sound_manager is not initialized", method)));
+
+            auto buffer = m_resource_manager->get_buffer(key);
             if (!buffer) return std::unexpected(buffer.error());
 
             std::size_t pool_index;
-            auto source = m_resource_manager.acquire_source(pool_index, priority);
+            auto source = m_resource_manager->acquire_source(pool_index, priority);
             if (!source) return std::unexpected(source.error());
 
             // The source may have been taken from a playing audio. Its handle must not reach the new one.
@@ -387,7 +392,7 @@ namespace soundcoe
 
             if (auto r = source->get().attach_buffer(buffer->get()); !r)
             {
-                m_resource_manager.release_source(source.value());
+                m_resource_manager->release_source(source.value());
                 return std::unexpected(r.error());
             }
 
@@ -408,7 +413,7 @@ namespace soundcoe
                 get_logger().warning(std::format("sound_manager::{}: Failed to set relative for {}", method, key));
             if (auto r = source->get().play(); !r)
             {
-                m_resource_manager.release_source(source.value());
+                m_resource_manager->release_source(source.value());
                 return std::unexpected(r.error());
             }
 
@@ -459,7 +464,7 @@ namespace soundcoe
                         if (!source.stop())
                             get_logger().warning("sound_manager::handle_fade_effects: Failed to stop handle " +
                                                  std::to_string(it->first) + " when finished to fade out");
-                        m_resource_manager.release_source(source);
+                        m_resource_manager->release_source(source);
 
                         it = active_audio_.erase(it);
                         continue;
@@ -483,7 +488,7 @@ namespace soundcoe
         {
             std::erase_if(active_audio_, [this](const auto &item)
             {
-                if (m_resource_manager.get_source_allocation(item.second.m_source_index)->get().m_active) return false;
+                if (m_resource_manager->get_source_allocation(item.second.m_source_index)->get().m_active) return false;
 
                 get_logger().debug("sound_manager::handle_inactive_audio: Cleaning up inactive audio handle: " +
                                    std::to_string(item.first));
@@ -500,11 +505,13 @@ namespace soundcoe
 
         std::expected<void, error> sound_manager::initialize(std::size_t max_sources)
         {
-            if (auto r = m_resource_manager.initialize(max_sources); !r) return r;
+            auto manager = resource_manager::create(max_sources);
+            if (!manager) return std::unexpected(manager.error());
+            m_resource_manager.emplace(std::move(*manager));
 
             if (auto r = al_call("Set Listener Gain", alListenerf, AL_GAIN, 1.0f); !r)
             {
-                m_resource_manager.shutdown();
+                m_resource_manager.reset();
                 return r;
             }
             return {};
@@ -519,12 +526,16 @@ namespace soundcoe
             m_listener_forward = vec3::forward();
             m_listener_up = vec3::up();
 
-            m_resource_manager.shutdown();
+            m_resource_manager.reset();
         }
 
         std::expected<void, error> sound_manager::upload_file(const std::string &key, const audio_data &audio_data_)
         {
-            if (auto r = m_resource_manager.upload_buffer(key, audio_data_); !r) return r;
+            if (!m_resource_manager)
+                return std::unexpected(error_handler::make_error(
+                    error_code::not_initialized, "sound_manager::upload_file: sound_manager is not initialized"));
+
+            if (auto r = m_resource_manager->upload_buffer(key, audio_data_); !r) return r;
 
             get_logger().info("sound_manager::upload_file: Loaded \"" + key + "\"");
             return {};
@@ -532,7 +543,9 @@ namespace soundcoe
 
         void sound_manager::unload_file(const std::string &key)
         {
-            m_resource_manager.unload_buffer(key);
+            if (!m_resource_manager) return;
+
+            m_resource_manager->unload_buffer(key);
             handle_inactive_audio(m_active_sounds);
             handle_inactive_audio(m_active_music);
         }

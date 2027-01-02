@@ -4,80 +4,29 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
-#include <string_view>
 #include <utility>
 
 namespace soundcoe
 {
     namespace internal
     {
-        namespace
-        {
-            [[nodiscard]] std::unexpected<error> not_initialized(std::string_view method)
-            {
-                return std::unexpected(error_handler::make_error(
-                    error_code::not_initialized,
-                    std::format("resource_manager::{}: resource_manager is not initialized", method)));
-            }
-        } // namespace
+        resource_manager::resource_manager(audio_context context) : m_audio_context(std::move(context)) { }
 
-        resource_manager::resource_manager() : m_audio_context(), m_source_pool(), m_free_source_indices(), m_buffers()
+        std::expected<resource_manager, error> resource_manager::create(std::size_t max_sources)
         {
-        }
-
-        resource_manager::~resource_manager()
-        {
-            shutdown();
-        }
-
-        std::expected<void, error> resource_manager::initialize(std::size_t max_sources)
-        {
-            if (m_initialized)
-            {
-                get_logger().info("resource_manager::initialize: resource_manager is already initialized");
-                return {};
-            }
-
             auto context = audio_context::create(max_sources);
             if (!context) return std::unexpected(context.error());
-            m_audio_context.emplace(std::move(*context));
+            resource_manager result(std::move(*context));
 
-            m_max_sources = max_sources;
+            if (auto r = result.create_source_pool(max_sources); !r) return std::unexpected(r.error());
 
-            if (auto r = create_source_pool(); !r)
-            {
-                m_audio_context.reset();
-                return r;
-            }
-
-            m_initialized = true;
-            get_logger().info("resource_manager::initialize: resource_manager initialized successfully");
-            return {};
-        }
-
-        void resource_manager::shutdown()
-        {
-            if (!m_initialized) return;
-
-            m_source_pool.clear();
-            m_buffers.clear();
-            m_free_source_indices.clear();
-
-            m_audio_context.reset();
-
-            m_initialized = false;
-        }
-
-        bool resource_manager::is_initialized() const
-        {
-            return m_initialized;
+            get_logger().info("resource_manager::create: resource_manager created successfully");
+            return result;
         }
 
         std::expected<std::reference_wrapper<sound_source>, error> resource_manager::acquire_source(
             std::size_t &pool_index, sound_priority priority)
         {
-            if (!m_initialized) return not_initialized("acquire_source");
-
             std::size_t index;
             if (m_free_source_indices.empty())
             {
@@ -104,8 +53,6 @@ namespace soundcoe
         std::expected<void, error> resource_manager::upload_buffer(const std::string &key,
                                                                    const audio_data &audio_data_)
         {
-            if (!m_initialized) return not_initialized("upload_buffer");
-
             auto buffer = sound_buffer::create(key, audio_data_);
             if (!buffer) return std::unexpected(buffer.error());
 
@@ -141,8 +88,6 @@ namespace soundcoe
 
         std::expected<std::reference_wrapper<sound_buffer>, error> resource_manager::get_buffer(const std::string &key)
         {
-            if (!m_initialized) return not_initialized("get_buffer");
-
             auto it = m_buffers.find(key);
             if (it == m_buffers.end())
                 return std::unexpected(error_handler::make_error(
@@ -153,12 +98,6 @@ namespace soundcoe
 
         void resource_manager::release_source(std::reference_wrapper<sound_source> source)
         {
-            if (!m_initialized)
-            {
-                get_logger().error("resource_manager::release_source: resource_manager is not initialized");
-                return;
-            }
-
             for (std::size_t i = 0; i < m_source_pool.size(); ++i)
             {
                 auto &allocation = m_source_pool[i];
@@ -180,43 +119,24 @@ namespace soundcoe
 
         std::size_t resource_manager::get_active_source_count() const
         {
-            if (!m_initialized)
-            {
-                get_logger().error("resource_manager::get_active_source_count: resource_manager is not initialized");
-                return 0;
-            }
-
             return m_source_pool.size() - m_free_source_indices.size();
         }
 
         std::size_t resource_manager::get_total_source_count() const
         {
-            if (!m_initialized)
-            {
-                get_logger().error("resource_manager::get_total_source_count: resource_manager is not initialized");
-                return 0;
-            }
-
             return m_source_pool.size();
         }
 
         std::size_t resource_manager::get_buffer_count() const
         {
-            if (!m_initialized)
-            {
-                get_logger().error("resource_manager::get_buffer_count: resource_manager is not initialized");
-                return 0;
-            }
-
             return m_buffers.size();
         }
 
-        std::expected<void, error> resource_manager::create_source_pool()
+        std::expected<void, error> resource_manager::create_source_pool(std::size_t max_sources)
         {
-            m_free_source_indices.clear();
             auto time = std::chrono::steady_clock::now();
 
-            for (std::size_t index = 0; index < m_max_sources; ++index)
+            for (std::size_t index = 0; index < max_sources; ++index)
             {
                 auto source = sound_source::create();
                 if (!source)
@@ -225,7 +145,7 @@ namespace soundcoe
 
                     get_logger().warning(
                         std::format("resource_manager::create_source_pool: OpenAL granted {} of {} requested sources",
-                                    index, m_max_sources));
+                                    index, max_sources));
                     break;
                 }
 

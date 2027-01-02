@@ -58,7 +58,7 @@ namespace soundcoe
         // Not thread-safe. Only the commands and the step of audio_frontend use it.
         class sound_manager
         {
-            resource_manager m_resource_manager;
+            std::optional<resource_manager> m_resource_manager;
             // Every entry has an active source. Code that frees a source also drops its entry.
             std::unordered_map<std::size_t, active_audio> m_active_sounds;
             std::unordered_map<std::size_t, active_audio> m_active_music;
