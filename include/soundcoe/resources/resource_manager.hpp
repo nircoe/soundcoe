@@ -11,7 +11,6 @@
 #include <deque>
 #include <expected>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -23,8 +22,8 @@ namespace soundcoe
     {
         struct source_allocation
         {
-            std::unique_ptr<sound_source> m_source;
             std::chrono::steady_clock::time_point m_allocated_time;
+            sound_source m_source;
             sound_priority m_priority = sound_priority::medium;
             bool m_active = false;
         };
@@ -38,11 +37,11 @@ namespace soundcoe
             std::vector<source_allocation> m_source_pool;
             std::deque<std::size_t> m_free_source_indices;
 
-            std::unordered_map<std::string, std::unique_ptr<sound_buffer>> m_buffers;
+            std::unordered_map<std::string, sound_buffer> m_buffers;
 
             bool m_initialized = false;
 
-            void create_source_pool();
+            [[nodiscard]] std::expected<void, error> create_source_pool();
             [[nodiscard]] bool find_source_to_replace(sound_priority new_priority, std::size_t &replace_index);
 
         public:

@@ -61,37 +61,18 @@ namespace soundcoe
         } // namespace
 
         audio_data::audio_data(ALvoid *pcm_data,
+                               void (*free_pcm)(void *),
                                ALsizei pcm_data_size,
                                ALsizei channels,
                                ALsizei bits_per_sample,
                                ALsizei sample_rate,
                                audio_format source_format)
-            : m_pcm_data(pcm_data), m_pcm_data_size(pcm_data_size), m_channels(channels),
+            : m_pcm_data(pcm_data, free_pcm), m_pcm_data_size(pcm_data_size), m_channels(channels),
               m_bits_per_sample(bits_per_sample), m_sample_rate(sample_rate), m_source_format(source_format)
         {
             m_openal_format = calculate_openal_format(m_channels, m_bits_per_sample);
             ALsizei bytes_per_sample = (m_bits_per_sample / 8) * m_channels;
             m_duration = static_cast<ALfloat>(m_pcm_data_size) / (bytes_per_sample * m_sample_rate);
-        }
-
-        void audio_data::cleanup()
-        {
-            if (!m_pcm_data) return;
-
-            switch (m_source_format)
-            {
-                case audio_format::wav:
-                    drwav_free(m_pcm_data, nullptr);
-                    break;
-                case audio_format::mp3:
-                    drmp3_free(m_pcm_data, nullptr);
-                    break;
-                case audio_format::ogg:
-                    std::free(m_pcm_data);
-                    break;
-                case audio_format::unsupported:
-                    std::unreachable();
-            }
         }
 
         ALenum audio_data::calculate_openal_format(ALsizei channels, ALsizei bits_per_sample)
@@ -108,37 +89,6 @@ namespace soundcoe
             }
 
             return AL_NONE;
-        }
-
-        audio_data::audio_data(audio_data &&other) noexcept
-            : m_pcm_data(std::exchange(other.m_pcm_data, nullptr)), m_pcm_data_size(other.m_pcm_data_size),
-              m_channels(other.m_channels), m_bits_per_sample(other.m_bits_per_sample),
-              m_sample_rate(other.m_sample_rate), m_duration(other.m_duration), m_openal_format(other.m_openal_format),
-              m_source_format(other.m_source_format)
-        {
-        }
-
-        audio_data &audio_data::operator=(audio_data &&other) noexcept
-        {
-            if (this == &other) return *this;
-
-            cleanup();
-
-            m_pcm_data = std::exchange(other.m_pcm_data, nullptr);
-            m_pcm_data_size = other.m_pcm_data_size;
-            m_channels = other.m_channels;
-            m_bits_per_sample = other.m_bits_per_sample;
-            m_sample_rate = other.m_sample_rate;
-            m_duration = other.m_duration;
-            m_openal_format = other.m_openal_format;
-            m_source_format = other.m_source_format;
-
-            return *this;
-        }
-
-        audio_data::~audio_data()
-        {
-            cleanup();
         }
 
         std::expected<audio_data, error> audio_data::load_from_file(const std::filesystem::path &filename)
@@ -239,8 +189,8 @@ namespace soundcoe
 
             ALsizei pcm_data_size = static_cast<ALsizei>(total_frame_count * channels * sizeof(drwav_int16));
 
-            return audio_data(pcm_data, pcm_data_size, static_cast<ALsizei>(channels), 16,
-                              static_cast<ALsizei>(sample_rate), audio_format::wav);
+            return audio_data(pcm_data, [](void *data) { drwav_free(data, nullptr); }, pcm_data_size,
+                              static_cast<ALsizei>(channels), 16, static_cast<ALsizei>(sample_rate), audio_format::wav);
         }
 
         std::expected<audio_data, error> audio_data::decode_ogg(std::span<const unsigned char> bytes,
@@ -259,8 +209,8 @@ namespace soundcoe
 
             ALsizei pcm_data_size = static_cast<ALsizei>(total_frame_count * channels * sizeof(short));
 
-            return audio_data(pcm_data, pcm_data_size, static_cast<ALsizei>(channels), 16,
-                              static_cast<ALsizei>(sample_rate), audio_format::ogg);
+            return audio_data(pcm_data, [](void *data) { std::free(data); }, pcm_data_size,
+                              static_cast<ALsizei>(channels), 16, static_cast<ALsizei>(sample_rate), audio_format::ogg);
         }
 
         std::expected<audio_data, error> audio_data::decode_mp3(std::span<const unsigned char> bytes,
@@ -277,13 +227,14 @@ namespace soundcoe
 
             ALsizei pcm_data_size = static_cast<ALsizei>(total_frame_count * config.channels * sizeof(drmp3_int16));
 
-            return audio_data(pcm_data, pcm_data_size, static_cast<ALsizei>(config.channels), 16,
-                              static_cast<ALsizei>(config.sampleRate), audio_format::mp3);
+            return audio_data(pcm_data, [](void *data) { drmp3_free(data, nullptr); }, pcm_data_size,
+                              static_cast<ALsizei>(config.channels), 16, static_cast<ALsizei>(config.sampleRate),
+                              audio_format::mp3);
         }
 
         ALvoid *audio_data::get_pcm_data() const noexcept
         {
-            return m_pcm_data;
+            return m_pcm_data.get();
         }
 
         ALsizei audio_data::get_pcm_data_size() const noexcept

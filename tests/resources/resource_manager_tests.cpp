@@ -5,6 +5,7 @@
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/resources/sound_source.hpp>
 #include <AL/al.h>
+#include <AL/alc.h>
 #include <core/fail_point.hpp>
 #include <gtest/gtest.h>
 #include <testcoe.hpp>
@@ -199,7 +200,7 @@ TEST_F(ResourceManagerTests, Buffers)
 
         auto buffer = m_resource_manager.get_buffer("test1.wav");
         ASSERT_TRUE(buffer);
-        EXPECT_TRUE(buffer->get().is_loaded());
+        EXPECT_NE(buffer->get().get_buffer_id(), 0);
         EXPECT_EQ(buffer->get().get_filename(), "test1.wav");
     }
 
@@ -246,6 +247,21 @@ TEST_F(ResourceManagerTests, Buffers)
         EXPECT_TRUE(upload("test1.wav"));
         EXPECT_TRUE(m_resource_manager.get_buffer("test1.wav"));
     }
+
+    // Test 5: the old buffer of a key is replaced only after the new one is created
+    {
+        const ALuint old_id = m_resource_manager.get_buffer("test1.wav")->get().get_buffer_id();
+        {
+            fail_point_guard guard("Buffer Data", 1);
+            EXPECT_FALSE(upload("test1.wav"));
+        }
+        EXPECT_EQ(m_resource_manager.get_buffer("test1.wav")->get().get_buffer_id(), old_id);
+        EXPECT_TRUE(alIsBuffer(old_id));
+
+        ASSERT_TRUE(upload("test1.wav"));
+        EXPECT_NE(m_resource_manager.get_buffer("test1.wav")->get().get_buffer_id(), old_id);
+        EXPECT_FALSE(alIsBuffer(old_id));
+    }
 }
 
 //==============================================================================
@@ -286,7 +302,8 @@ TEST_F(ResourceManagerTests, UninitializedErrors)
 TEST_F(ResourceManagerTests, UninitializedGuards)
 {
     resource_manager uninitialized;
-    sound_source source;
+    auto source = sound_source::create();
+    ASSERT_TRUE(source);
 
     // Test 1: getters return empty values
     {
@@ -297,7 +314,7 @@ TEST_F(ResourceManagerTests, UninitializedGuards)
 
     // Test 2: release calls do nothing
     {
-        EXPECT_NO_THROW(uninitialized.release_source(std::ref(source)));
+        EXPECT_NO_THROW(uninitialized.release_source(std::ref(*source)));
         EXPECT_NO_THROW(uninitialized.unload_buffer("test1.wav"));
     }
 }
@@ -327,6 +344,37 @@ TEST_F(ResourceManagerTests, InitializeFailures)
 
         EXPECT_NO_THROW(m_resource_manager.shutdown());
         EXPECT_FALSE(m_resource_manager.is_initialized());
+    }
+
+    // Test 3: initialize fails when not a single source can be created
+    {
+        {
+            fail_point_guard guard("Generate Source", 1);
+
+            auto r = m_resource_manager.initialize(4);
+
+            ASSERT_FALSE(r);
+            EXPECT_EQ(r.error().code, error_code::openal_error);
+            EXPECT_FALSE(m_resource_manager.is_initialized());
+            EXPECT_EQ(alcGetCurrentContext(), nullptr);
+        }
+        EXPECT_TRUE(m_resource_manager.initialize(4));
+        EXPECT_EQ(m_resource_manager.get_total_source_count(), 4);
+    }
+
+    // Test 4: a later failure keeps the sources already created
+    {
+        m_resource_manager.shutdown();
+        fail_point_guard guard("Generate Source", 3);
+
+        ASSERT_TRUE(m_resource_manager.initialize(4));
+
+        EXPECT_EQ(m_resource_manager.get_total_source_count(), 2);
+        EXPECT_EQ(m_resource_manager.get_active_source_count(), 0);
+        std::size_t first_index, second_index, third_index;
+        ASSERT_TRUE(m_resource_manager.acquire_source(first_index, sound_priority::high));
+        ASSERT_TRUE(m_resource_manager.acquire_source(second_index, sound_priority::high));
+        EXPECT_FALSE(m_resource_manager.acquire_source(third_index, sound_priority::low));
     }
 }
 

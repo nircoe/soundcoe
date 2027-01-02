@@ -42,7 +42,13 @@ namespace soundcoe
 
             m_max_sources = max_sources;
 
-            create_source_pool();
+            if (auto r = create_source_pool(); !r)
+            {
+                if (auto closed = m_audio_context.shutdown(); !closed)
+                    get_logger().warning("resource_manager::initialize: Failed to shutdown the audio_context: " +
+                                         closed.error().message);
+                return r;
+            }
 
             m_initialized = true;
             get_logger().info("resource_manager::initialize: resource_manager initialized successfully");
@@ -93,12 +99,8 @@ namespace soundcoe
             entry.m_allocated_time = std::chrono::steady_clock::now();
             entry.m_active = true;
 
-            if (entry.m_source.get() == nullptr)
-                return std::unexpected(error_handler::make_error(
-                    error_code::invalid_state, "resource_manager::acquire_source: Source in the pool is null"));
-
             pool_index = index;
-            return std::ref(*(entry.m_source));
+            return std::ref(entry.m_source);
         }
 
         std::expected<void, error> resource_manager::upload_buffer(const std::string &key,
@@ -106,10 +108,10 @@ namespace soundcoe
         {
             if (!m_initialized) return not_initialized("upload_buffer");
 
-            auto buffer = std::make_unique<sound_buffer>();
-            if (auto r = buffer->load(key, audio_data_); !r) return r;
+            auto buffer = sound_buffer::create(key, audio_data_);
+            if (!buffer) return std::unexpected(buffer.error());
 
-            m_buffers[key] = std::move(buffer);
+            m_buffers.insert_or_assign(key, std::move(*buffer));
             return {};
         }
 
@@ -118,12 +120,12 @@ namespace soundcoe
             auto it = m_buffers.find(key);
             if (it == m_buffers.end()) return;
 
-            auto buffer_id = it->second->get_buffer_id();
+            auto buffer_id = it->second.get_buffer_id();
             for (std::size_t i = 0; i < m_source_pool.size(); ++i)
             {
                 auto &allocation = m_source_pool[i];
-                auto &source = *allocation.m_source;
-                if (!source.is_created() || source.get_buffer_id() != buffer_id) continue;
+                auto &source = allocation.m_source;
+                if (source.get_buffer_id() != buffer_id) continue;
 
                 if (auto r = source.detach_buffer(); !r)
                     get_logger().warning("resource_manager::unload_buffer: Failed to detach Buffer: " +
@@ -148,7 +150,7 @@ namespace soundcoe
                 return std::unexpected(error_handler::make_error(
                     error_code::file_not_found, "resource_manager::get_buffer: Buffer is not loaded: " + key));
 
-            return std::ref(*(it->second));
+            return std::ref(it->second);
         }
 
         void resource_manager::release_source(std::reference_wrapper<sound_source> source)
@@ -162,10 +164,10 @@ namespace soundcoe
             for (std::size_t i = 0; i < m_source_pool.size(); ++i)
             {
                 auto &allocation = m_source_pool[i];
-                if (!allocation.m_active || allocation.m_source->get_source_id() != source.get().get_source_id())
+                if (!allocation.m_active || allocation.m_source.get_source_id() != source.get().get_source_id())
                     continue;
 
-                if (auto r = allocation.m_source->detach_buffer(); !r)
+                if (auto r = allocation.m_source.detach_buffer(); !r)
                     get_logger().warning("resource_manager::release_source: Failed to detach Buffer: " +
                                          r.error().message);
 
@@ -211,20 +213,29 @@ namespace soundcoe
             return m_buffers.size();
         }
 
-        void resource_manager::create_source_pool()
+        std::expected<void, error> resource_manager::create_source_pool()
         {
-            m_source_pool.resize(m_max_sources);
             m_free_source_indices.clear();
             auto time = std::chrono::steady_clock::now();
 
             for (std::size_t index = 0; index < m_max_sources; ++index)
             {
-                m_source_pool[index].m_source = std::make_unique<sound_source>();
-                m_source_pool[index].m_priority = sound_priority::medium;
-                m_source_pool[index].m_allocated_time = time;
-                m_source_pool[index].m_active = false;
+                auto source = sound_source::create();
+                if (!source)
+                {
+                    if (index == 0) return std::unexpected(source.error());
+
+                    get_logger().warning(
+                        std::format("resource_manager::create_source_pool: OpenAL granted {} of {} requested sources",
+                                    index, m_max_sources));
+                    break;
+                }
+
+                m_source_pool.emplace_back(source_allocation{time, std::move(*source)});
                 m_free_source_indices.push_back(index);
             }
+
+            return {};
         }
 
         bool resource_manager::find_source_to_replace(sound_priority new_priority, std::size_t &replace_index)
@@ -242,7 +253,7 @@ namespace soundcoe
             }
 
             auto source_to_replace = std::find_if(m_source_pool.begin(), m_source_pool.end(), [](const auto &it)
-            { return it.m_active && it.m_source->is_stopped(); });
+            { return it.m_active && it.m_source.is_stopped(); });
             if (source_to_replace == m_source_pool.end())
             {
                 source_to_replace =
@@ -261,7 +272,7 @@ namespace soundcoe
 
                 if (source_to_replace->m_active)
                 {
-                    if (auto r = source_to_replace->m_source->stop(); !r)
+                    if (auto r = source_to_replace->m_source.stop(); !r)
                         get_logger().warning(
                             "resource_manager::find_source_to_replace: Failed to stop the Source to replace: " +
                             r.error().message);

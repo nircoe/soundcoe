@@ -8,12 +8,12 @@
 #include <string>
 #include <vector>
 
-[[nodiscard]] inline std::expected<void, soundcoe::error> load_file(soundcoe::internal::sound_buffer &buffer,
-                                                                    const std::string &filename)
+[[nodiscard]] inline std::expected<soundcoe::internal::sound_buffer, soundcoe::error> load_file(
+    const std::string &filename)
 {
     auto data = soundcoe::internal::audio_data::load_from_file(filename);
     if (!data) return std::unexpected(data.error());
-    return buffer.load(filename, *data);
+    return soundcoe::internal::sound_buffer::create(filename, *data);
 }
 
 // Relies on OpenAL-Soft giving buffers small ids.

@@ -44,7 +44,7 @@ namespace soundcoe
 
         sound_source &sound_manager::get_source(const active_audio &audio)
         {
-            return *m_resource_manager.get_source_allocation(audio.m_source_index)->get().m_source;
+            return m_resource_manager.get_source_allocation(audio.m_source_index)->get().m_source;
         }
 
         bool sound_manager::is_category_muted(bool category_mute) const
@@ -417,7 +417,6 @@ namespace soundcoe
             audio.m_base_volume = volume;
             audio.m_base_pitch = pitch;
             audio.m_loop = loop;
-            audio.m_stream = buffer->get().is_streaming();
 
             active_audio_[handle] = std::move(audio);
             return {};

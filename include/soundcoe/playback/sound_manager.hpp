@@ -31,7 +31,6 @@ namespace soundcoe
             float m_fade_start_volume = 0.0f;
             float m_fade_target_volume = 0.0f;
             bool m_loop;
-            bool m_stream = false;
             bool m_stream_needs_refill = false;
             bool m_is_fading = false;
         };

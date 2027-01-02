@@ -18,19 +18,17 @@ namespace soundcoe
             vec3 m_position;
             vec3 m_velocity;
             ALboolean m_looping = AL_FALSE;
-            bool m_created = false;
+
+            explicit sound_source(ALuint source_id);
 
         public:
-            sound_source();
             sound_source(const sound_source &) = delete;
             sound_source &operator=(const sound_source &) = delete;
             sound_source(sound_source &&other) noexcept;
-            sound_source &operator=(sound_source &&other) noexcept;
+            sound_source &operator=(sound_source &&) = delete;
             ~sound_source();
 
-            [[nodiscard]] std::expected<void, error> create();
-            [[nodiscard]] std::expected<void, error> destroy();
-            [[nodiscard]] bool is_created() const noexcept;
+            [[nodiscard]] static std::expected<sound_source, error> create();
 
             [[nodiscard]] std::expected<void, error> attach_buffer(const sound_buffer &buffer);
             [[nodiscard]] std::expected<void, error> detach_buffer();
