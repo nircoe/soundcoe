@@ -161,7 +161,8 @@ sounds that ended or were cut off, so call it once per frame.
 `sound_manager`, `resource_manager` and `audio_context` have no mutex, only the audio thread uses them
 (on web, the thread that calls).
 
-`audio_frontend` has a lifecycle mutex, which makes `initialize()` and `shutdown()` wait for each other,
+`audio_frontend` has a lifecycle mutex, which makes `initialize()`, `shutdown()` and
+`set_log_level()` wait for each other,
 and a state mutex for its tables. \
 The state mutex is never held during a decode, a directory scan, a wait or an OpenAL call.
 
@@ -266,6 +267,7 @@ The two options cannot both be ON.
 Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_LOGGING`, off by default). \
 soundcoe has its own logger, tagged `soundcoe`, that writes to the console only. \
 Its level is the one passed to `initialize()`, `warning` by default. \
+`set_log_level()` changes it until `shutdown()`. \
 Nothing is logged before `initialize()`, after `shutdown()` or after a failed `initialize()`, apart from that call's
 own errors. \
 Messages are prefixed `Class::method`. \

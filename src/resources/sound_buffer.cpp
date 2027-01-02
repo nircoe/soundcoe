@@ -1,7 +1,7 @@
 #include <soundcoe/resources/sound_buffer.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <core/al_call.hpp>
-#include <core/log.hpp>
+#include <core/logger.hpp>
 #include <utility>
 
 namespace soundcoe

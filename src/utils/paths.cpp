@@ -1,7 +1,7 @@
 #include <soundcoe/utils/paths.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <core/fail_point.hpp>
-#include <core/log.hpp>
+#include <core/logger.hpp>
 #include <cstddef>
 #include <format>
 #include <system_error>

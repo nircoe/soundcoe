@@ -1,7 +1,7 @@
 #include <soundcoe/playback/audio_frontend.hpp>
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/utils/paths.hpp>
-#include <core/log.hpp>
+#include <core/logger.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -592,6 +592,14 @@ namespace soundcoe
             std::scoped_lock lock(m_state_mutex);
 
             return m_initialized;
+        }
+
+        void audio_frontend::set_log_level(log_level level)
+        {
+            // Without this lock a shutdown() on another thread could finish first and logging would stay on
+            std::scoped_lock lifecycle_lock(m_lifecycle_mutex);
+
+            if (is_initialized()) get_logger().set_log_level(to_logger_level(level));
         }
 
         std::expected<void, error> audio_frontend::load_scene(const std::string &scene_name)

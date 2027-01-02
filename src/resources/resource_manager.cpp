@@ -1,6 +1,6 @@
 #include <soundcoe/resources/resource_manager.hpp>
 #include <soundcoe/core/error_handler.hpp>
-#include <core/log.hpp>
+#include <core/logger.hpp>
 #include <algorithm>
 #include <format>
 #include <iterator>

@@ -134,6 +134,9 @@ auto result = soundcoe::initialize(
     "music",         // Music subdirectory inside each scene/general (default: "music")
     soundcoe::log_level::warning  // Log level (default: warning)
 );
+
+// Change the log level later. Does nothing before initialize() or after shutdown()
+soundcoe::set_log_level(soundcoe::log_level::debug);
 ```
 
 Use `soundcoe::UNLIMITED_CACHE` while developing to measure peak audio memory, then set a limit (in MB) for your

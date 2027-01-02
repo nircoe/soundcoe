@@ -73,6 +73,9 @@ namespace soundcoe
     // Checks if soundcoe is initialized.
     [[nodiscard]] bool is_initialized();
 
+    // Changes the lowest level soundcoe logs, until shutdown(). Does nothing when soundcoe is not initialized.
+    void set_log_level(log_level level);
+
     /**
      * Loads a scene's audio into memory, so its files can be played. scene_name is the scene's folder under the audio
      * root. Every audio file in it is loaded, subfolders included. A file that fails to load is logged and skipped. It

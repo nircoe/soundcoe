@@ -61,7 +61,7 @@ namespace soundcoe
             static constexpr bool HAS_THREADS = true;
 #endif
 
-            std::mutex m_lifecycle_mutex; // only makes initialize() and shutdown() wait for each other
+            std::mutex m_lifecycle_mutex; // initialize(), shutdown() and set_log_level() wait for each other
             std::mutex m_state_mutex;
             sound_manager m_engine;
             cache_index m_cache_index;
@@ -207,6 +207,7 @@ namespace soundcoe
                                                                 log_level level = log_level::warning);
             void shutdown();
             [[nodiscard]] bool is_initialized();
+            void set_log_level(log_level level);
 
             [[nodiscard]] std::expected<void, error> load_scene(const std::string &scene_name);
             [[nodiscard]] std::expected<void, error> unload_scene(const std::string &scene_name);

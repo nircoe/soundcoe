@@ -51,6 +51,11 @@ namespace soundcoe
         return internal::get_audio_frontend_instance().is_initialized();
     }
 
+    void set_log_level(log_level level)
+    {
+        internal::get_audio_frontend_instance().set_log_level(level);
+    }
+
     std::expected<void, error> load_scene(const std::string &scene_name)
     {
         return internal::get_audio_frontend_instance().load_scene(scene_name);

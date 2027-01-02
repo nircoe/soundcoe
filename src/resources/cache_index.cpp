@@ -2,7 +2,7 @@
 #include <soundcoe/core/error_handler.hpp>
 #include <soundcoe/utils/paths.hpp>
 #include <core/fail_point.hpp>
-#include <core/log.hpp>
+#include <core/logger.hpp>
 #include <algorithm>
 #include <cassert>
 #include <format>

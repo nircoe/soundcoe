@@ -1,5 +1,5 @@
 #include <soundcoe.hpp>
-#include <core/log.hpp>
+#include <core/logger.hpp>
 #include <gtest/gtest.h>
 #include <testcoe.hpp>
 #include <utils/test_audio_files.hpp>
@@ -584,19 +584,33 @@ TEST_F(PublicApiTests, Logging)
         EXPECT_FALSE(has_line_with("[WARNING]"));
     }
 
-    // Test 3: nothing is logged after shutdown()
+    // Test 3: set_log_level() changes the level while initialized
+    {
+        lines.clear();
+        set_log_level(log_level::none);
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(lines.empty());
+
+        set_log_level(log_level::error);
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(has_line_with("[ERROR] [soundcoe]"));
+    }
+
+    // Test 4: nothing is logged after shutdown(), also after set_log_level()
     {
         shutdown();
         lines.clear();
+        set_log_level(log_level::debug);
         EXPECT_FALSE(play_sound("missing.wav").has_value());
         EXPECT_TRUE(lines.empty());
     }
 
-    // Test 4: a failed initialize() logs its error, then nothing
+    // Test 5: a failed initialize() logs its error, then nothing
     {
         ASSERT_FALSE(initialize(root + "/missing", 8, 32, "sfx", "music", log_level::error));
         EXPECT_TRUE(has_line_with("[ERROR] [soundcoe]"));
         lines.clear();
+        set_log_level(log_level::debug);
         EXPECT_FALSE(play_sound("missing.wav").has_value());
         EXPECT_TRUE(lines.empty());
     }

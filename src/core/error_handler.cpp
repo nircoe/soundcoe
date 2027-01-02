@@ -1,5 +1,5 @@
 #include <soundcoe/core/error_handler.hpp>
-#include <core/log.hpp>
+#include <core/logger.hpp>
 #include <format>
 
 namespace soundcoe
