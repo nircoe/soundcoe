@@ -583,5 +583,22 @@ TEST_F(PublicApiTests, Logging)
         EXPECT_FALSE(has_line_with("[INFO]"));
         EXPECT_FALSE(has_line_with("[WARNING]"));
     }
+
+    // Test 3: nothing is logged after shutdown()
+    {
+        shutdown();
+        lines.clear();
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(lines.empty());
+    }
+
+    // Test 4: a failed initialize() logs its error, then nothing
+    {
+        ASSERT_FALSE(initialize(root + "/missing", 8, 32, "sfx", "music", log_level::error));
+        EXPECT_TRUE(has_line_with("[ERROR] [soundcoe]"));
+        lines.clear();
+        EXPECT_FALSE(play_sound("missing.wav").has_value());
+        EXPECT_TRUE(lines.empty());
+    }
 }
 #endif

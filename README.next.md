@@ -108,7 +108,7 @@ Functions that can fail return `std::expected<T, soundcoe::error>` (`std::expect
 is no value). \
 Check the result before using it. \
 The error has a `code` (a `soundcoe::error_code`) and a `message`. \
-With logging on, errors are also logged once when they happen.
+With logging on, errors are also logged once when they happen, from `initialize()` to `shutdown()`.
 
 Except on web, `play_*` returns before the sound starts. \
 If it can't start (OpenAL error, or all sources taken by higher priorities), that is logged and the handle becomes

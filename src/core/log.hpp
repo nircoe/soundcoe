@@ -38,7 +38,7 @@ namespace soundcoe
             static logcoe::logger &s_logger = []() -> logcoe::logger &
             {
                 auto *logger = new logcoe::logger("soundcoe");
-                logger->set_log_level(to_logger_level(log_level::warning));
+                logger->set_log_level(to_logger_level(log_level::none));
                 return *logger;
             }();
             return s_logger;

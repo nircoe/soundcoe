@@ -478,6 +478,16 @@ namespace soundcoe
                 return make_unexpected(error_code::already_initialized, "initialize",
                                        "Need to shutdown soundcoe before initialize it again");
 
+            // Goes silent again if initialize() fails. Its errors are already logged by then
+            struct log_guard
+            {
+                bool m_keep = false;
+
+                ~log_guard()
+                {
+                    if (!m_keep) get_logger().set_log_level(to_logger_level(log_level::none));
+                }
+            } guard;
             get_logger().set_log_level(to_logger_level(level));
 
             if (!to_path(sound_subdir) || !to_path(music_subdir))
@@ -548,6 +558,7 @@ namespace soundcoe
                 post([this, master = m_master]() { m_engine.set_master(master); });
             });
             get_logger().info("audio_frontend::initialize: soundcoe initialized successfully");
+            guard.m_keep = true;
             return {};
         }
 
@@ -573,6 +584,7 @@ namespace soundcoe
             m_task_thread.run_and_wait([this]() { m_engine.shutdown(); });
             m_task_thread.stop();
             get_logger().info("audio_frontend::shutdown() completed");
+            get_logger().set_log_level(to_logger_level(log_level::none));
         }
 
         bool audio_frontend::is_initialized()

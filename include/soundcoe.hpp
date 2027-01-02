@@ -39,7 +39,8 @@ namespace soundcoe
      * and music_subdir are the folder names for sound effects and music inside "general" and each scene folder.
      * max_sources is how many sound effects and music tracks can play at once. max_cache_size_mb is the size limit in
      * MB for the cache of loaded audio, UNLIMITED_CACHE removes the limit. level is the lowest level soundcoe logs, and
-     * has no effect with SOUNDCOE_LOGGING off.
+     * has no effect with SOUNDCOE_LOGGING off. Nothing is logged before initialize(), after shutdown() or after a
+     * failed initialize(), apart from that call's own errors.
      * Scene, file and subfolder names are UTF-8, so MSVC needs /utf-8 for non-English names in code. Pass a
      * non-English audio_root_directory as u8"...", L"..." or a std::filesystem::path, because a narrow string is read
      * in the code page on MSVC and as UTF-8 on MinGW.

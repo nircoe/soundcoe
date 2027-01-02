@@ -266,6 +266,8 @@ The two options cannot both be ON.
 Logging goes through [logcoe](https://github.com/nircoe/logcoe) (`SOUNDCOE_LOGGING`, off by default). \
 soundcoe has its own logger, tagged `soundcoe`, that writes to the console only. \
 Its level is the one passed to `initialize()`, `warning` by default. \
+Nothing is logged before `initialize()`, after `shutdown()` or after a failed `initialize()`, apart from that call's
+own errors. \
 Messages are prefixed `Class::method`. \
 OpenAL and ALC errors name the failed call instead, and decoder errors name the file.
 
